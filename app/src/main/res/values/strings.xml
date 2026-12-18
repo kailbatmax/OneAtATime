@@ -90,4 +90,17 @@
     <string name="widget_title">Esta semana</string>
     <string name="widget_empty">Crea actividades en One at a time para ver tu semana aquí</string>
     <string name="widget_toggle_cd">Alternar completado de hoy</string>
+    <string name="widget_undo_cd">Deshacer último toque</string>
+    <string name="cycles_widget_name">Ciclos próximos</string>
+    <string name="cycles_widget_description">Consulta tus 3 tareas periódicas más cercanas a vencer y complétalas en un toque.</string>
+    <string name="cycles_widget_empty">Crea ciclos en One at a time para ver tus próximos vencimientos</string>
+    <string name="cycles_widget_complete_cd">Completar ciclo</string>
+
+    <!-- App Shortcuts -->
+    <string name="shortcut_new_habit_short">Nuevo hábito</string>
+    <string name="shortcut_new_habit_long">Crear nuevo hábito</string>
+    <string name="shortcut_new_cycle_short">Nuevo ciclo</string>
+    <string name="shortcut_new_cycle_long">Crear nuevo ciclo</string>
+    <string name="shortcut_today_note_short">Nota de hoy</string>
+    <string name="shortcut_today_note_long">Escribir nota del día</string>
 </resources>
