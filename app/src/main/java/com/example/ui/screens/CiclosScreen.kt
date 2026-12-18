@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -82,6 +83,12 @@ import com.example.ui.theme.LocalExpressiveStyle
 import com.example.util.HapticEngine
 import java.util.Locale
 
+private enum class CycleFilter(val label: String, val tag: String) {
+    ALL("Todos", "ciclos_filter_all"),
+    UPCOMING("Próximos", "ciclos_filter_upcoming"),
+    OVERDUE("Vencidos", "ciclos_filter_overdue"),
+}
+
 @Composable
 fun CiclosScreen(
     uiState: MainUiState,
@@ -97,7 +104,10 @@ fun CiclosScreen(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val context = LocalContext.current
+    val view = LocalView.current
     val cycles = uiState.cycles
+    var selectedFilter by remember { mutableStateOf(CycleFilter.ALL) }
 
     if (cycles.isEmpty() && !uiState.isLoading) {
         EmptyCiclosView(
@@ -112,6 +122,13 @@ fun CiclosScreen(
 
     val urgentCount = cycles.count {
         it.urgency == CycleUrgency.OVERDUE || it.urgency == CycleUrgency.DUE_TODAY
+    }
+    val filteredCycles = remember(cycles, selectedFilter) {
+        when (selectedFilter) {
+            CycleFilter.ALL -> cycles
+            CycleFilter.UPCOMING -> cycles.filter { it.daysRemaining >= 0 }
+            CycleFilter.OVERDUE -> cycles.filter { it.daysRemaining < 0 }
+        }
     }
 
     LazyColumn(
@@ -196,8 +213,90 @@ fun CiclosScreen(
             }
         }
 
-        if (isExpandedLayout) {
-            val pairs = cycles.chunked(2)
+        // Compact pill filter bar (Todos · Próximos · Vencidos)
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CycleFilter.entries.forEach { filter ->
+                    val selected = selectedFilter == filter
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            selectedFilter = filter
+                        },
+                        shape = RoundedCornerShape(50),
+                        label = {
+                            Text(
+                                text = filter.label,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        modifier = Modifier.testTag(filter.tag),
+                    )
+                }
+            }
+        }
+
+        if (filteredCycles.isEmpty()) {
+            item {
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ciclos_filtered_empty"),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+                ) {
+                    val border = style.cardBorder()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = if (selectedFilter == CycleFilter.OVERDUE) {
+                                "Sin ciclos vencidos"
+                            } else {
+                                "No hay ciclos en esta vista"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = if (selectedFilter == CycleFilter.OVERDUE) {
+                                "¡Vas al día! Ninguna tarea tiene retraso."
+                            } else {
+                                "Prueba viendo todos tus ciclos."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                selectedFilter = CycleFilter.ALL
+                            },
+                            modifier = Modifier.testTag("ciclos_show_all_button"),
+                        ) {
+                            Text("Ver todos", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        } else if (isExpandedLayout) {
+            val pairs = filteredCycles.chunked(2)
             items(pairs) { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -217,7 +316,7 @@ fun CiclosScreen(
                 }
             }
         } else {
-            items(cycles, key = { it.entity.id }) { item ->
+            items(filteredCycles, key = { it.entity.id }) { item ->
                 CycleTaskCard(
                     item = item,
                     onCompleteClick = { onCompleteCycleToday(item.entity.id) },
@@ -299,10 +398,15 @@ private fun CycleTaskCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Circular hourglass progress ring with icon/emoji inside
+                // Circular hourglass progress ring with icon/emoji + exact remaining days inside
+                val ringDaysLabel = when {
+                    item.daysRemaining < 0 -> "${item.daysRemaining}d"
+                    item.daysRemaining == 0 -> "Hoy"
+                    else -> "${item.daysRemaining}d"
+                }
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(66.dp)
                         .testTag("cycle_ring_${item.entity.id}"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -330,15 +434,30 @@ private fun CycleTaskCard(
                         )
                     }
 
-                    val emoji = item.entity.emoji
-                    if (!emoji.isNullOrBlank()) {
-                        Text(text = emoji, fontSize = 22.sp)
-                    } else {
-                        Icon(
-                            imageVector = HabitIcons.iconFor(item.entity.iconKey),
-                            contentDescription = null,
-                            tint = ringColor,
-                            modifier = Modifier.size(24.dp),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        val emoji = item.entity.emoji
+                        if (!emoji.isNullOrBlank()) {
+                            Text(text = emoji, fontSize = 16.sp, lineHeight = 18.sp)
+                        } else {
+                            Icon(
+                                imageVector = HabitIcons.iconFor(item.entity.iconKey),
+                                contentDescription = null,
+                                tint = ringColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(
+                            text = ringDaysLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 11.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ringColor,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }

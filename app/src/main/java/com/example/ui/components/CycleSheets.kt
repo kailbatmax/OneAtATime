@@ -244,6 +244,140 @@ fun CreateEditCycleSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
+            // Pinned Live Card Preview (always visible at top while scrolling form)
+            val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val ringColor = if (style.isDark) Color(0xFF34D399) else Color(0xFF10B981)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("cycle_live_preview"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.size(58.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val strokeW = 5.dp.toPx()
+                            val inset = strokeW / 2f
+                            val arcSize = Size(size.width - strokeW, size.height - strokeW)
+                            drawArc(
+                                color = trackColor,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                            drawArc(
+                                color = ringColor,
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                topLeft = Offset(inset, inset),
+                                size = arcSize,
+                                style = Stroke(width = strokeW, cap = StrokeCap.Round),
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            if (useEmoji && selectedEmoji.isNotBlank()) {
+                                Text(text = selectedEmoji, fontSize = 15.sp, lineHeight = 16.sp)
+                            } else {
+                                Icon(
+                                    imageVector = HabitIcons.iconFor(selectedIconKey),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Text(
+                                text = "${previewTotalDays}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                lineHeight = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ringColor,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = name.trim().ifBlank { "Tu nuevo ciclo" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (name.isBlank()) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = ringColor.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = previewStatus,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ringColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = previewIntervalLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            if (reminderEnabled) {
+                                Text(
+                                    text = "· ⏰ ${String.format(Locale.getDefault(), "%02d:%02d", reminderHour, reminderMinute)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = accent,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = "· $subtitle",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -251,132 +385,6 @@ fun CreateEditCycleSheet(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Live Card Preview at top
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Vista previa",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                    val ringColor = if (style.isDark) Color(0xFF34D399) else Color(0xFF10B981)
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("cycle_live_preview"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier.size(56.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val strokeW = 5.dp.toPx()
-                                    val inset = strokeW / 2f
-                                    val arcSize = Size(size.width - strokeW, size.height - strokeW)
-                                    drawArc(
-                                        color = trackColor,
-                                        startAngle = 0f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        topLeft = Offset(inset, inset),
-                                        size = arcSize,
-                                        style = Stroke(width = strokeW, cap = StrokeCap.Round),
-                                    )
-                                    drawArc(
-                                        color = ringColor,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        topLeft = Offset(inset, inset),
-                                        size = arcSize,
-                                        style = Stroke(width = strokeW, cap = StrokeCap.Round),
-                                    )
-                                }
-                                if (useEmoji && selectedEmoji.isNotBlank()) {
-                                    Text(text = selectedEmoji, fontSize = 20.sp)
-                                } else {
-                                    Icon(
-                                        imageVector = HabitIcons.iconFor(selectedIconKey),
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            }
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = name.trim().ifBlank { "Tu nuevo ciclo" },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (name.isBlank()) {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = ringColor.copy(alpha = 0.14f),
-                                ) {
-                                    Text(
-                                        text = previewStatus,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ringColor,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = previewIntervalLabel,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                    if (reminderEnabled) {
-                                        Text(
-                                            text = "· ⏰ ${String.format(Locale.getDefault(), "%02d:%02d", reminderHour, reminderMinute)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = accent,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                    if (subtitle.isNotBlank()) {
-                                        Text(
-                                            text = "· $subtitle",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
 
                 if (editingCycle == null) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -794,8 +802,7 @@ fun CreateEditCycleSheet(
                                 OutlinedTextField(
                                     value = subtitle,
                                     onValueChange = { if (it.length <= 48) subtitle = it },
-                                    label = { Text("Subtítulo o nota opcional") },
-                                    placeholder = { Text("Ej. Usar agua tibia, Subir a nube") },
+                                    placeholder = { Text("Nota corta (opcional)...") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()

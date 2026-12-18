@@ -244,15 +244,20 @@ class HabitTrackerRobolectricTest {
             composeRule.onAllNodesWithTag("templates_row").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Live preview card and progressive disclosure "Más opciones"
+        // Pinned live preview card, directly visible "¿Cómo lo mides?" & "Meta semanal" quick chips, and "Más opciones"
         composeRule.onNodeWithTag("activity_live_preview").assertIsDisplayed()
-        composeRule.onNodeWithTag("more_options_toggle").performScrollTo().performClick()
-        composeRule.waitUntil(timeoutMillis = 3_000) {
-            composeRule.onAllNodesWithTag("mode_simple_btn").fetchSemanticsNodes().isNotEmpty()
-        }
         composeRule.onNodeWithText("¿Cómo lo mides?").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("mode_simple_btn").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("mode_counter_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_goal_chip_5").performScrollTo().performClick()
+        composeRule.onNodeWithTag("more_options_toggle").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithTag("activity_subtitle_input").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("activity_subtitle_input").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Nota corta (opcional)...").assertIsDisplayed()
+        // Live preview remains pinned and visible even after scrolling down
+        composeRule.onNodeWithTag("activity_live_preview").assertIsDisplayed()
 
         // Tap offline habit template and save
         composeRule.onNodeWithTag("templates_row")
@@ -291,6 +296,14 @@ class HabitTrackerRobolectricTest {
             composeRule.onAllNodesWithTag("cycle_templates_row").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("cycle_live_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("cycle_more_options_toggle").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithTag("cycle_subtitle_input").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("cycle_subtitle_input").performScrollTo().assertIsDisplayed()
+        // Cycle live preview remains pinned while scrolled down
+        composeRule.onNodeWithTag("cycle_live_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("cycle_templates_row").performScrollTo()
         composeRule.onNodeWithTag("cycle_template_bed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("save_cycle_button").performClick()
@@ -300,6 +313,18 @@ class HabitTrackerRobolectricTest {
         }
         composeRule.onNodeWithText("Cambiar sábanas").assertIsDisplayed()
         composeRule.onNodeWithText("Vence en 14 días").assertIsDisplayed()
+        composeRule.onNodeWithText("14d").assertIsDisplayed()
+
+        // Test Ciclos pill filters (Todos · Próximos · Vencidos)
+        composeRule.onNodeWithTag("ciclos_filter_upcoming").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cambiar sábanas").assertIsDisplayed()
+        composeRule.onNodeWithTag("ciclos_filter_overdue").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ciclos_filtered_empty").assertIsDisplayed()
+        composeRule.onNodeWithTag("ciclos_filter_all").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cambiar sábanas").assertIsDisplayed()
 
         // Navigate to Progreso -> verify "Constancia" & dismissible hint
         composeRule.onNodeWithTag("nav_progreso").performClick()

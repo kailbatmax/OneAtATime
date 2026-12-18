@@ -158,6 +158,105 @@ fun CreateEditActivitySheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
+            // Pinned Live Card Preview (always visible at top while scrolling form)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("activity_live_preview"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        HabitBadge(
+                            entity = ActivityCalendarEntity(
+                                name = name,
+                                iconKey = selectedIconKey,
+                                emoji = if (useEmoji) selectedEmoji.trim().ifEmpty { null } else null,
+                                colorIndex = selectedColorIndex,
+                                weeklyGoalDays = weeklyGoalDays,
+                                createdAtEpochDay = 0L,
+                            ),
+                            accent = accent,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = name.trim().ifBlank { "Tu nuevo hábito" },
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (name.isBlank()) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (subtitle.isNotBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            WeeklyCompactSegments(
+                                completedCount = 0,
+                                weeklyGoal = weeklyGoalDays,
+                                accent = accent,
+                                isDark = style.isDark,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    if (habitMode == HabitMode.COUNTER) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.14f),
+                        ) {
+                            Text(
+                                text = "0/$parsedDailyPreview",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = accent,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .border(1.5.dp, accent.copy(alpha = 0.6f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = accent.copy(alpha = 0.7f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -165,110 +264,6 @@ fun CreateEditActivitySheet(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // Live Card Preview at top
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Vista previa",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("activity_live_preview"),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                HabitBadge(
-                                    entity = ActivityCalendarEntity(
-                                        name = name,
-                                        iconKey = selectedIconKey,
-                                        emoji = if (useEmoji) selectedEmoji.trim().ifEmpty { null } else null,
-                                        colorIndex = selectedColorIndex,
-                                        weeklyGoalDays = weeklyGoalDays,
-                                        createdAtEpochDay = 0L,
-                                    ),
-                                    accent = accent,
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        text = name.trim().ifBlank { "Tu nuevo hábito" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (name.isBlank()) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (subtitle.isNotBlank()) {
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    WeeklyCompactSegments(
-                                        completedCount = 0,
-                                        weeklyGoal = weeklyGoalDays,
-                                        accent = accent,
-                                        isDark = style.isDark,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            if (habitMode == HabitMode.COUNTER) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = accent.copy(alpha = 0.14f),
-                                ) {
-                                    Text(
-                                        text = "0/$parsedDailyPreview",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = accent,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .border(1.5.dp, accent.copy(alpha = 0.6f), CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = accent.copy(alpha = 0.7f),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // Offline Quick Templates (when creating)
                 if (editingCalendar == null) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -346,7 +341,199 @@ fun CreateEditActivitySheet(
                         .testTag("activity_name_input"),
                 )
 
-                // Essential 2: Symbol (Icon OR Custom Emoji)
+                // Essential 2: Measurement Mode ("¿Cómo lo mides?") right below Name
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "¿Cómo lo mides?",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = habitMode == HabitMode.SIMPLE,
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                habitMode = HabitMode.SIMPLE
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            icon = {},
+                            modifier = Modifier.testTag("mode_simple_btn"),
+                        ) {
+                            Text("Una vez al día", maxLines = 1, softWrap = false)
+                        }
+                        SegmentedButton(
+                            selected = habitMode == HabitMode.COUNTER,
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                habitMode = HabitMode.COUNTER
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            icon = {},
+                            modifier = Modifier.testTag("mode_counter_btn"),
+                        ) {
+                            Text("Varias veces al día", maxLines = 1, softWrap = false)
+                        }
+                    }
+
+                    if (habitMode == HabitMode.COUNTER) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = style.cardBorder(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Meta diaria",
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    OutlinedTextField(
+                                        value = dailyGoalText,
+                                        onValueChange = { raw ->
+                                            dailyGoalText = raw.filter { it.isDigit() }.take(3)
+                                        },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        modifier = Modifier
+                                            .width(92.dp)
+                                            .testTag("daily_goal_count_input"),
+                                    )
+                                }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    listOf(3, 5, 8, 10, 20).forEach { preset ->
+                                        val selected = dailyGoalText.toIntOrNull() == preset
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                                dailyGoalText = preset.toString()
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = "$preset",
+                                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Essential 3: Weekly Goal with tactile quick chips matching CycleSheets style
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = style.cardBorder(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Meta semanal",
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (weeklyGoalDays > 1) {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            weeklyGoalDays -= 1
+                                        }
+                                    },
+                                    enabled = weeklyGoalDays > 1,
+                                    modifier = Modifier.testTag("weekly_goal_minus"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Remove,
+                                        contentDescription = "Disminuir meta semanal",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "$weeklyGoalDays/7 días",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = accent,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (weeklyGoalDays < 7) {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            weeklyGoalDays += 1
+                                        }
+                                    },
+                                    enabled = weeklyGoalDays < 7,
+                                    modifier = Modifier.testTag("weekly_goal_plus"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Aumentar meta semanal",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf(3, 4, 5, 7).forEach { goal ->
+                                val selected = goal == weeklyGoalDays
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        weeklyGoalDays = goal
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "$goal días",
+                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("weekly_goal_chip_$goal"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Essential 4: Symbol (Icon OR Custom Emoji)
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -470,7 +657,7 @@ fun CreateEditActivitySheet(
                     }
                 }
 
-                // Essential 3: Color
+                // Essential 5: Color
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Color",
@@ -517,20 +704,14 @@ fun CreateEditActivitySheet(
                     }
                 }
 
-                // Progressive Disclosure: "Más opciones" collapsible card
+                // Progressive Disclosure: "Más opciones" collapsible card (Nota corta + Widget)
                 val chevronRotation by animateFloatAsState(
                     targetValue = if (moreOptionsExpanded) 180f else 0f,
                     label = "more_options_chevron",
                 )
                 val summaryLine = buildString {
-                    append(
-                        if (habitMode == HabitMode.COUNTER) {
-                            "Varias veces ($parsedDailyPreview/día)"
-                        } else {
-                            "Una vez al día"
-                        },
-                    )
-                    append(" · Meta $weeklyGoalDays/7")
+                    append(if (showInWidget) "Visible en el widget" else "Oculto en el widget")
+                    if (subtitle.isNotBlank()) append(" · Con nota")
                 }
 
                 Surface(
@@ -604,145 +785,12 @@ fun CreateEditActivitySheet(
                                 OutlinedTextField(
                                     value = subtitle,
                                     onValueChange = { if (it.length <= 48) subtitle = it },
-                                    label = { Text("Subtítulo opcional") },
-                                    placeholder = { Text("Ej. 8 vasos al día, 20 páginas") },
+                                    placeholder = { Text("Nota corta (opcional)...") },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("activity_subtitle_input"),
                                 )
-
-                                // Human-friendly Habit Mode Selector
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(
-                                        text = "¿Cómo lo mides?",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                        SegmentedButton(
-                                            selected = habitMode == HabitMode.SIMPLE,
-                                            onClick = {
-                                                HapticEngine.click(context, style.hapticsEnabled, view)
-                                                habitMode = HabitMode.SIMPLE
-                                            },
-                                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                                            icon = {},
-                                            modifier = Modifier.testTag("mode_simple_btn"),
-                                        ) {
-                                            Text("Una vez al día", maxLines = 1, softWrap = false)
-                                        }
-                                        SegmentedButton(
-                                            selected = habitMode == HabitMode.COUNTER,
-                                            onClick = {
-                                                HapticEngine.click(context, style.hapticsEnabled, view)
-                                                habitMode = HabitMode.COUNTER
-                                            },
-                                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                                            icon = {},
-                                            modifier = Modifier.testTag("mode_counter_btn"),
-                                        ) {
-                                            Text("Varias veces al día", maxLines = 1, softWrap = false)
-                                        }
-                                    }
-
-                                    if (habitMode == HabitMode.COUNTER) {
-                                        Surface(
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = MaterialTheme.colorScheme.surfaceContainer,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(14.dp),
-                                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                ) {
-                                                    Text(
-                                                        text = "Meta diaria",
-                                                        style = MaterialTheme.typography.labelLarge,
-                                                    )
-                                                    OutlinedTextField(
-                                                        value = dailyGoalText,
-                                                        onValueChange = { raw ->
-                                                            dailyGoalText = raw.filter { it.isDigit() }.take(3)
-                                                        },
-                                                        singleLine = true,
-                                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                                        modifier = Modifier
-                                                            .width(92.dp)
-                                                            .testTag("daily_goal_count_input"),
-                                                    )
-                                                }
-                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    listOf(3, 5, 8, 10, 20).forEach { preset ->
-                                                        val selected = dailyGoalText.toIntOrNull() == preset
-                                                        FilterChip(
-                                                            selected = selected,
-                                                            onClick = {
-                                                                HapticEngine.click(context, style.hapticsEnabled, view)
-                                                                dailyGoalText = preset.toString()
-                                                            },
-                                                            label = {
-                                                                Text(
-                                                                    text = "$preset",
-                                                                    color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                                                    maxLines = 1,
-                                                                    softWrap = false,
-                                                                )
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Weekly Goal
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "Meta semanal",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        Text(
-                                            text = "$weeklyGoalDays/7 días",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = accent,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        (1..7).forEach { goal ->
-                                            FilterChip(
-                                                selected = goal == weeklyGoalDays,
-                                                onClick = {
-                                                    HapticEngine.click(context, style.hapticsEnabled, view)
-                                                    weeklyGoalDays = goal
-                                                },
-                                                label = { Text("$goal", maxLines = 1, softWrap = false) },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("weekly_goal_chip_$goal"),
-                                            )
-                                        }
-                                    }
-                                }
 
                                 // Show in widget
                                 Row(
