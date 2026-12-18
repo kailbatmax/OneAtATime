@@ -5,10 +5,10 @@
 
 🌎 **[Leer en Español (README.es.md)](README.es.md)**
 
-![Android](https://shields.io)
-![Kotlin](https://shields.io)
-![Material You](https://shields.io)
-![Offline](https://shields.io)
+![Android](img.shields.io)
+![Kotlin](img.shields.io)
+![Material You](img.shields.io)
+![Offline](img.shields.io)
 
 ---
 
