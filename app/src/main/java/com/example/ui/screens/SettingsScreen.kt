@@ -39,12 +39,15 @@ import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
@@ -63,6 +66,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -89,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.CycleTaskEntity
 import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.CardSkin
 import com.example.data.preferences.ColorStyle
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.UiScalePreset
@@ -119,6 +125,8 @@ fun SettingsScreen(
     onSetHapticsEnabled: (Boolean) -> Unit,
     onSetWeekStartDay: (WeekStartDay) -> Unit,
     onSetUiScale: (Float) -> Unit,
+    onSetCardSkin: (CardSkin) -> Unit,
+    onSetSurfaceOpacity: (Float) -> Unit,
     onToggleWidgetVisibility: (ActivityCalendarEntity, Boolean) -> Unit,
     onRestoreArchivedCalendar: (ActivityCalendarEntity) -> Unit,
     onDeleteArchivedCalendar: (ActivityCalendarEntity) -> Unit,
@@ -481,6 +489,159 @@ fun SettingsScreen(
                             },
                             testTag = "blur_switch",
                         )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        // Card Skins selector
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Style,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Column {
+                                    Text(
+                                        text = "Skin de tarjetas",
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(
+                                        text = "Cambia el acabado visual de paneles y tarjetas",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+
+                            val skinOptions = listOf(
+                                Triple(CardSkin.CLASSIC, CardSkin.CLASSIC.label, Icons.Rounded.Layers),
+                                Triple(CardSkin.GLASS, CardSkin.GLASS.label, Icons.Rounded.BlurOn),
+                                Triple(CardSkin.NEON_AMOLED, CardSkin.NEON_AMOLED.label, Icons.Rounded.AutoAwesome),
+                                Triple(CardSkin.MINIMAL, CardSkin.MINIMAL.label, Icons.Rounded.BorderStyle),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                skinOptions.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        rowItems.forEach { (skin, label, icon) ->
+                                            ExpressivePillChoice(
+                                                icon = icon,
+                                                label = label,
+                                                selected = uiState.appearance.cardSkin == skin,
+                                                onClick = {
+                                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                                    onSetCardSkin(skin)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("card_skin_${skin.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        // Surface Opacity / Transparency Slider
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Opacity,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Nivel de transparencia",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            text = "Opacidad de tarjetas y barra flotante",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        text = "${(uiState.appearance.surfaceOpacity * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .testTag("surface_opacity_badge"),
+                                    )
+                                }
+                            }
+
+                            var lastTickStep by remember(uiState.appearance.surfaceOpacity) {
+                                mutableIntStateOf((uiState.appearance.surfaceOpacity * 20f).roundToInt())
+                            }
+                            Slider(
+                                value = uiState.appearance.surfaceOpacity,
+                                onValueChange = { raw ->
+                                    val snapped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.30f, 1.0f)
+                                    val step = (snapped * 20f).roundToInt()
+                                    if (step != lastTickStep) {
+                                        lastTickStep = step
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                    }
+                                    onSetSurfaceOpacity(snapped)
+                                },
+                                valueRange = 0.30f..1.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = MaterialTheme.colorScheme.primary,
+                                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("surface_opacity_slider"),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Translúcido (30%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                Text(
+                                    text = "Sólido (100%)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
@@ -1096,9 +1257,9 @@ private fun ExpressiveCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Box(

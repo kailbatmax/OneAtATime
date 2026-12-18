@@ -54,6 +54,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -89,6 +91,7 @@ import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
 import com.example.util.HapticEngine
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -437,7 +440,7 @@ fun CreateEditActivitySheet(
                     }
                 }
 
-                // Essential 3: Weekly Goal with tactile quick chips matching CycleSheets style
+                // Essential 3: Weekly Goal with Material 3 Slider (1 to 7 days)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -447,8 +450,8 @@ fun CreateEditActivitySheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -459,26 +462,10 @@ fun CreateEditActivitySheet(
                                 text = "Meta semanal",
                                 style = MaterialTheme.typography.titleSmall,
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = accent.copy(alpha = 0.16f),
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        if (weeklyGoalDays > 1) {
-                                            HapticEngine.click(context, style.hapticsEnabled, view)
-                                            weeklyGoalDays -= 1
-                                        }
-                                    },
-                                    enabled = weeklyGoalDays > 1,
-                                    modifier = Modifier.testTag("weekly_goal_minus"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Remove,
-                                        contentDescription = "Disminuir meta semanal",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
                                 Text(
                                     text = "$weeklyGoalDays/7 días",
                                     style = MaterialTheme.typography.labelLarge,
@@ -486,49 +473,54 @@ fun CreateEditActivitySheet(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     softWrap = false,
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                                        .testTag("weekly_goal_counter"),
                                 )
-                                IconButton(
-                                    onClick = {
-                                        if (weeklyGoalDays < 7) {
-                                            HapticEngine.click(context, style.hapticsEnabled, view)
-                                            weeklyGoalDays += 1
-                                        }
-                                    },
-                                    enabled = weeklyGoalDays < 7,
-                                    modifier = Modifier.testTag("weekly_goal_plus"),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = "Aumentar meta semanal",
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
                             }
                         }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        Slider(
+                            value = weeklyGoalDays.toFloat(),
+                            onValueChange = { raw ->
+                                val snapped = raw.roundToInt().coerceIn(1, 7)
+                                if (snapped != weeklyGoalDays) {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    weeklyGoalDays = snapped
+                                }
+                            },
+                            valueRange = 1f..7f,
+                            steps = 5,
+                            colors = SliderDefaults.colors(
+                                thumbColor = accent,
+                                activeTrackColor = accent,
+                                inactiveTrackColor = accent.copy(alpha = 0.22f),
+                                activeTickColor = Color.White.copy(alpha = 0.7f),
+                                inactiveTickColor = accent.copy(alpha = 0.55f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("weekly_goal_slider"),
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            listOf(3, 4, 5, 7).forEach { goal ->
-                                val selected = goal == weeklyGoalDays
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        HapticEngine.click(context, style.hapticsEnabled, view)
-                                        weeklyGoalDays = goal
-                                    },
-                                    label = {
-                                        Text(
-                                            text = "$goal días",
-                                            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("weekly_goal_chip_$goal"),
-                                )
-                            }
+                            Text(
+                                text = "1 día",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Text(
+                                text = "Todos los días (7)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }

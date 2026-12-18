@@ -250,9 +250,9 @@ fun CiclosScreen(
                         .testTag("ciclos_filtered_empty"),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.elevatedCardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = style.cardContainerColor(),
                     ),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
                 ) {
                     val border = style.cardBorder()
                     Column(
@@ -374,9 +374,9 @@ private fun CycleTaskCard(
             .testTag("cycle_card_${item.entity.id}"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Box {
@@ -614,9 +614,9 @@ private fun EmptyCiclosView(
                     .verticalScroll(rememberScrollState()),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = style.cardContainerColor(),
                 ),
-                elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
             ) {
                 val border = style.cardBorder()
                 Column(

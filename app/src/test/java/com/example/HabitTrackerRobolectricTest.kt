@@ -23,11 +23,14 @@ import com.example.data.local.CycleReminderScheduleType
 import com.example.data.local.CycleTaskEntity
 import com.example.data.local.HabitMode
 import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.CardSkin
 import com.example.data.preferences.ThemePreferencesRepository
 import com.example.data.repository.CycleRepository
 import com.example.data.repository.HabitCalendarRepository
 import com.example.notifications.CycleAlarmScheduler
+import com.example.ui.HeatmapCellData
 import com.example.util.DateHelper
+import com.example.util.SummaryImageExporter
 import com.example.util.YearMonthKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -160,19 +163,45 @@ class HabitTrackerRobolectricTest {
     }
 
     @Test
-    fun `theme preferences store ui scale waves pattern and hint flags`() = runBlocking {
+    fun `theme preferences store ui scale waves pattern card skin opacity and hint flags`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefsRepo = ThemePreferencesRepository(context)
         prefsRepo.setUiScale(0.92f)
         prefsRepo.setBackgroundPattern(BackgroundPattern.WAVES)
+        prefsRepo.setCardSkin(CardSkin.NEON_AMOLED)
+        prefsRepo.setSurfaceOpacity(0.65f)
         prefsRepo.setHasSeenCiclosHint(true)
         prefsRepo.setHasSeenProgresoHint(true)
 
         val current = prefsRepo.preferencesFlow.first()
         assertEquals(0.92f, current.uiScale, 0.001f)
         assertEquals(BackgroundPattern.WAVES, current.backgroundPattern)
+        assertEquals(CardSkin.NEON_AMOLED, current.cardSkin)
+        assertEquals(0.65f, current.surfaceOpacity, 0.001f)
         assertTrue(current.hasSeenCiclosHint)
         assertTrue(current.hasSeenProgresoHint)
+    }
+
+    @Test
+    fun `heatmap month runs omit narrow leading duplicate december column`() {
+        // 52 weeks starting 2025-12-22 (Mon) -> only 2 weeks in Dec 2025, ending in Dec 2026
+        val start = DateHelper.toEpochDay(2025, 12, 22)
+        val weeks = (0L..51L).map { w ->
+            val ws = start + w * 7L
+            (0L..6L).map { d ->
+                HeatmapCellData(
+                    epochDay = ws + d,
+                    completedCalendars = emptyList(),
+                    totalRatioSum = 0f,
+                    weeklyGoalsMetInWeek = 0,
+                )
+            }
+        }
+        val runs = SummaryImageExporter.computeVisibleMonthRuns(weeks)
+        assertTrue(runs.isNotEmpty())
+        assertEquals(1, runs.first().month) // Starts cleanly on Jan, not duplicate Dec
+        assertEquals(12, runs.last().month) // Ends on Dec
+        assertEquals(1, runs.count { it.month == 12 })
     }
 
     @Test
@@ -239,17 +268,19 @@ class HabitTrackerRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("empty_create_button").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithText("Hábitos").assertIsDisplayed()
         composeRule.onNodeWithTag("empty_create_button").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("templates_row").fetchSemanticsNodes().isNotEmpty()
         }
 
-        // Pinned live preview card, directly visible "¿Cómo lo mides?" & "Meta semanal" quick chips, and "Más opciones"
+        // Pinned live preview card, directly visible "¿Cómo lo mides?" & "Meta semanal" M3 slider, and "Más opciones"
         composeRule.onNodeWithTag("activity_live_preview").assertIsDisplayed()
         composeRule.onNodeWithText("¿Cómo lo mides?").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("mode_simple_btn").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("mode_counter_btn").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("weekly_goal_chip_5").performScrollTo().performClick()
+        composeRule.onNodeWithTag("weekly_goal_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("weekly_goal_counter").assertIsDisplayed()
         composeRule.onNodeWithTag("more_options_toggle").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("activity_subtitle_input").fetchSemanticsNodes().isNotEmpty()
@@ -349,10 +380,15 @@ class HabitTrackerRobolectricTest {
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithText("92%").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("surface_opacity_slider"))
+        composeRule.onNodeWithTag("card_skin_glass").assertIsDisplayed()
+        composeRule.onNodeWithTag("card_skin_neon_amoled").assertIsDisplayed()
+        composeRule.onNodeWithTag("surface_opacity_slider").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("greeting_switch"))
         composeRule.onNodeWithTag("pattern_waves").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clear_all_button"))
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("archived_items_button"))
         composeRule.onNodeWithTag("archived_items_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clear_all_button"))
         composeRule.onNodeWithTag("demo_mode_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_list").performScrollToIndex(0)

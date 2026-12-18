@@ -75,6 +75,11 @@ fun ProgressScreen(
     val context = LocalContext.current
     val view = LocalView.current
     val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
+    val selectedCalendar = uiState.calendars.firstOrNull { it.entity.id == uiState.selectedFilterCalendarId }
+    val heatmapAccent = selectedCalendar?.let {
+        HabitPalette.swatchFor(it.entity.colorIndex).color(style.isDark)
+    } ?: MaterialTheme.colorScheme.primary
+    val heatmapAccentArgb = heatmapAccent.toArgb()
     val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val maxRef = if (uiState.selectedFilterCalendarId == null) {
         uiState.calendars.size
@@ -172,6 +177,8 @@ fun ProgressScreen(
             AccumulatedHeatmapCard(
                 heatmapWeeks = uiState.progress.heatmapWeeks,
                 maxReference = maxRef,
+                accentColor = heatmapAccent,
+                isSingleHabitFilter = selectedCalendar != null,
                 onOpenDaySheet = onOpenDaySheet,
                 onShareImage = {
                     SummaryImageExporter.shareHeatmapSummary(
@@ -179,6 +186,8 @@ fun ProgressScreen(
                         uiState = uiState,
                         isDark = style.isDark,
                         primaryArgb = primaryArgb,
+                        accentArgb = heatmapAccentArgb,
+                        isSingleHabit = selectedCalendar != null,
                     )
                 },
             )
@@ -269,9 +278,9 @@ private fun KpiMiniCard(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Column(

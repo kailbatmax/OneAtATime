@@ -19,8 +19,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.CardSkin
 import com.example.data.preferences.ColorStyle
 
 data class ExpressiveUiStyle(
@@ -31,13 +33,87 @@ data class ExpressiveUiStyle(
     val backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
     val hapticsEnabled: Boolean = true,
     val uiScale: Float = 1.0f,
+    val cardSkin: CardSkin = CardSkin.CLASSIC,
+    val surfaceOpacity: Float = 1.0f,
 ) {
     @Composable
-    fun cardBorder(): BorderStroke? {
-        return if (outlinesEnabled) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (pureBlack) 0.75f else 0.65f))
+    fun cardContainerColor(base: Color = MaterialTheme.colorScheme.surfaceContainerLow): Color {
+        val clamped = surfaceOpacity.coerceIn(0.30f, 1.0f)
+        return when (cardSkin) {
+            CardSkin.CLASSIC -> base.copy(alpha = clamped)
+            CardSkin.GLASS -> {
+                val glassBase = if (isDark) {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                }
+                glassBase.copy(alpha = (clamped * 0.72f).coerceIn(0.24f, 0.82f))
+            }
+            CardSkin.NEON_AMOLED -> {
+                val neonBase = if (isDark) {
+                    Color(0xFF07070A)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLowest
+                }
+                neonBase.copy(alpha = clamped)
+            }
+            CardSkin.MINIMAL -> {
+                val minBase = if (isDark) {
+                    MaterialTheme.colorScheme.surfaceContainer
+                } else {
+                    MaterialTheme.colorScheme.surface
+                }
+                minBase.copy(alpha = (clamped * 0.65f).coerceIn(0.18f, 0.78f))
+            }
+        }
+    }
+
+    @Composable
+    fun floatingBarContainerColor(): Color {
+        val clamped = surfaceOpacity.coerceIn(0.30f, 1.0f)
+        val blurFactor = if (effectiveBlurEnabled) 0.88f else 1.0f
+        val skinFactor = when (cardSkin) {
+            CardSkin.CLASSIC -> 1.0f
+            CardSkin.GLASS -> 0.76f
+            CardSkin.NEON_AMOLED -> 0.94f
+            CardSkin.MINIMAL -> 0.84f
+        }
+        val targetAlpha = (clamped * blurFactor * skinFactor).coerceIn(0.28f, 1.0f)
+        return if (cardSkin == CardSkin.NEON_AMOLED && isDark) {
+            Color(0xFF0A0A0E).copy(alpha = targetAlpha)
         } else {
-            null
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = targetAlpha)
+        }
+    }
+
+    fun cardElevation(): Dp {
+        return if (pureBlack || surfaceOpacity < 0.96f || cardSkin != CardSkin.CLASSIC) 0.dp else 1.dp
+    }
+
+    @Composable
+    fun cardBorder(): BorderStroke? {
+        return when (cardSkin) {
+            CardSkin.NEON_AMOLED -> BorderStroke(
+                width = 1.35.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (outlinesEnabled) 0.95f else 0.78f),
+            )
+            CardSkin.GLASS -> BorderStroke(
+                width = 1.dp,
+                color = (if (isDark) Color.White else MaterialTheme.colorScheme.outlineVariant)
+                    .copy(alpha = if (outlinesEnabled) 0.42f else 0.24f),
+            )
+            CardSkin.MINIMAL -> BorderStroke(
+                width = if (outlinesEnabled) 1.dp else 0.75.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (outlinesEnabled) 0.55f else 0.28f),
+            )
+            CardSkin.CLASSIC -> if (outlinesEnabled) {
+                BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (pureBlack) 0.75f else 0.65f),
+                )
+            } else {
+                null
+            }
         }
     }
 }
@@ -200,11 +276,14 @@ fun OneAtATimeTheme(
     backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
     hapticsEnabled: Boolean = true,
     uiScale: Float = 1.0f,
+    cardSkin: CardSkin = CardSkin.CLASSIC,
+    surfaceOpacity: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val baseDensity = LocalDensity.current
     val clampedScale = uiScale.coerceIn(0.80f, 1.15f)
+    val clampedOpacity = surfaceOpacity.coerceIn(0.30f, 1.0f)
     val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, clampedScale) {
         Density(
             density = baseDensity.density * clampedScale,
@@ -228,16 +307,19 @@ fun OneAtATimeTheme(
         ColorStyle.CUSTOM -> customAccentColorScheme(customAccentIndex, darkTheme)
     }
 
-    val finalScheme = if (darkTheme && pureBlack) baseScheme.withPureBlack() else baseScheme
+    val effectivePureBlack = darkTheme && (pureBlack || cardSkin == CardSkin.NEON_AMOLED)
+    val finalScheme = if (effectivePureBlack) baseScheme.withPureBlack() else baseScheme
 
     val expressiveStyle = ExpressiveUiStyle(
         isDark = darkTheme,
-        pureBlack = darkTheme && pureBlack,
+        pureBlack = effectivePureBlack,
         outlinesEnabled = outlinesEnabled,
         effectiveBlurEnabled = effectiveBlur,
         backgroundPattern = backgroundPattern,
         hapticsEnabled = hapticsEnabled,
         uiScale = clampedScale,
+        cardSkin = cardSkin,
+        surfaceOpacity = clampedOpacity,
     )
 
     CompositionLocalProvider(

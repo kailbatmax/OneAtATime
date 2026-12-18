@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -60,6 +61,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.DayBarData
@@ -72,6 +74,7 @@ import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
 import com.example.util.HapticEngine
+import com.example.util.SummaryImageExporter
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -118,9 +121,9 @@ fun ConcentricRingsCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Column(
@@ -319,9 +322,9 @@ fun StackedBarChartCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Column(
@@ -546,6 +549,8 @@ fun StackedBarChartCard(
 fun AccumulatedHeatmapCard(
     heatmapWeeks: List<List<HeatmapCellData>>,
     maxReference: Int,
+    accentColor: Color? = null,
+    isSingleHabitFilter: Boolean = false,
     onOpenDaySheet: (Long) -> Unit,
     onShareImage: () -> Unit,
     modifier: Modifier = Modifier,
@@ -558,9 +563,8 @@ fun AccumulatedHeatmapCard(
     }
     val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val baseAccent = MaterialTheme.colorScheme.primary
+    val baseAccent = accentColor ?: MaterialTheme.colorScheme.primary
     val selectedBorderColor = MaterialTheme.colorScheme.onSurface
-    val maxCount = maxReference.coerceAtLeast(1)
 
     val scrollState = rememberScrollState()
     LaunchedEffect(heatmapWeeks.size) {
@@ -571,9 +575,9 @@ fun AccumulatedHeatmapCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = style.cardContainerColor(),
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
         val border = style.cardBorder()
         Column(
@@ -605,7 +609,7 @@ fun AccumulatedHeatmapCard(
                     )
                 }
 
-                // Single-line "Menos ... Más" legend
+                // Single-line "Menos •••• Más" legend matching exact 4 levels: 0 (subtle gray), 30%, 60%, 100%
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -617,12 +621,17 @@ fun AccumulatedHeatmapCard(
                         maxLines = 1,
                         softWrap = false,
                     )
-                    listOf(0.18f, 0.42f, 0.72f, 1f).forEach { alpha ->
+                    listOf(
+                        emptyColor,
+                        baseAccent.copy(alpha = 0.30f),
+                        baseAccent.copy(alpha = 0.60f),
+                        baseAccent,
+                    ).forEach { swatchColor ->
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(baseAccent.copy(alpha = alpha)),
+                                .background(swatchColor),
                         )
                     }
                     Text(
@@ -645,23 +654,8 @@ fun AccumulatedHeatmapCard(
                 val dotsHeightDp = 10.dp
                 val gridHeightDp = colStepDp * 7
 
-                // Determine month header labels at week boundaries
-                val monthLabels = remember(heatmapWeeks) {
-                    val result = ArrayList<Pair<Int, String>>()
-                    var prevMonth = -1
-                    var lastLabeledIdx = -10
-                    heatmapWeeks.forEachIndexed { colIdx, week ->
-                        val repDay = week.firstOrNull()?.epochDay ?: return@forEachIndexed
-                        val m = DateHelper.monthOfYear(repDay)
-                        if (m != prevMonth) {
-                            if (colIdx - lastLabeledIdx >= 3) {
-                                result.add(colIdx to DateHelper.shortMonthAbbrev(repDay))
-                                lastLabeledIdx = colIdx
-                            }
-                            prevMonth = m
-                        }
-                    }
-                    result
+                val monthRuns = remember(heatmapWeeks) {
+                    SummaryImageExporter.computeVisibleMonthRuns(heatmapWeeks)
                 }
 
                 Box(
@@ -671,21 +665,29 @@ fun AccumulatedHeatmapCard(
                         .testTag("heatmap_canvas"),
                 ) {
                     Column(modifier = Modifier.width(totalGridWidthDp)) {
-                        // Month labels row aligned above columns
+                        // Month labels row centered over their respective week columns
                         Box(
                             modifier = Modifier
                                 .width(totalGridWidthDp)
                                 .height(monthHeaderHeightDp),
                         ) {
-                            monthLabels.forEach { (colIdx, label) ->
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.offset(x = colStepDp * colIdx),
-                                )
+                            monthRuns.forEach { run ->
+                                val runWidth = colStepDp * run.spanCols - gapDp
+                                Box(
+                                    modifier = Modifier
+                                        .offset(x = colStepDp * run.startCol)
+                                        .width(runWidth.coerceAtLeast(cellSizeDp)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = run.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
                             }
                         }
 
@@ -724,21 +726,20 @@ fun AccumulatedHeatmapCard(
                                 week.forEachIndexed { rowIdx, cell ->
                                     val yTop = topOffset + rowIdx * colW
                                     val ratioSum = cell.totalRatioSum
-                                    val count = cell.completedCalendars.size
-                                    val fillColor = when {
-                                        ratioSum <= 0f -> emptyColor
-                                        count <= 1 && cell.completedCalendars.isNotEmpty() -> {
-                                            HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
-                                                .color(style.isDark)
-                                                .copy(alpha = 0.35f + 0.65f * ratioSum.coerceIn(0f, 1f))
+                                    val completedCount = cell.completedCalendars.size
+                                    val fillColor = if (isSingleHabitFilter) {
+                                        when {
+                                            ratioSum <= 0f -> emptyColor
+                                            completedCount > 0 || ratioSum >= 0.99f -> baseAccent
+                                            ratioSum >= 0.5f -> baseAccent.copy(alpha = 0.60f)
+                                            else -> baseAccent.copy(alpha = 0.30f)
                                         }
-                                        else -> {
-                                            val ratio = (ratioSum / maxCount.toFloat()).coerceIn(0.35f, 1f)
-                                            if (cell.weeklyGoalsMetInWeek >= 2) {
-                                                goldAccent.copy(alpha = 0.55f + 0.45f * ratio)
-                                            } else {
-                                                baseAccent.copy(alpha = 0.35f + 0.65f * ratio)
-                                            }
+                                    } else {
+                                        when {
+                                            completedCount >= 3 -> baseAccent
+                                            completedCount == 2 -> baseAccent.copy(alpha = 0.60f)
+                                            completedCount == 1 || ratioSum > 0f -> baseAccent.copy(alpha = 0.30f)
+                                            else -> emptyColor
                                         }
                                     }
 

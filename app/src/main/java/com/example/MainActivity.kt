@@ -180,6 +180,8 @@ class MainActivity : ComponentActivity() {
                 backgroundPattern = uiState.appearance.backgroundPattern,
                 hapticsEnabled = uiState.appearance.hapticsEnabled,
                 uiScale = uiState.appearance.uiScale,
+                cardSkin = uiState.appearance.cardSkin,
+                surfaceOpacity = uiState.appearance.surfaceOpacity,
             ) {
                 ExpressiveBackground {
                     if (!uiState.isLoading) {
@@ -256,7 +258,7 @@ private fun OneAtATimeApp(
         listOf(
             TopLevelDestination(
                 route = RouteHoy,
-                label = "Hoy",
+                label = "Hábitos",
                 selectedIcon = Icons.Rounded.Today,
                 unselectedIcon = Icons.Outlined.Today,
                 testTag = "nav_hoy",
@@ -516,6 +518,8 @@ private fun OneAtATimeApp(
                                 onSetHapticsEnabled = viewModel::setHapticsEnabled,
                                 onSetWeekStartDay = viewModel::setWeekStartDay,
                                 onSetUiScale = viewModel::setUiScale,
+                                onSetCardSkin = viewModel::setCardSkin,
+                                onSetSurfaceOpacity = viewModel::setSurfaceOpacity,
                                 onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
                                 onRestoreArchivedCalendar = { cal ->
                                     viewModel.setCalendarArchived(cal, false)
@@ -703,18 +707,13 @@ private fun FloatingPillBottomNav(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
-    val containerColor = if (style.effectiveBlurEnabled) {
-        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val borderStroke = if (style.outlinesEnabled) {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
-    } else if (style.effectiveBlurEnabled) {
+    val containerColor = style.floatingBarContainerColor()
+    val borderStroke = style.cardBorder() ?: if (style.effectiveBlurEnabled) {
         BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
     } else {
         null
     }
+    val elevation = if (style.pureBlack || style.surfaceOpacity < 0.96f) 0.dp else 6.dp
 
     Box(
         modifier = modifier
@@ -727,8 +726,8 @@ private fun FloatingPillBottomNav(
             shape = RoundedCornerShape(50),
             color = containerColor,
             border = borderStroke,
-            tonalElevation = if (style.pureBlack) 0.dp else 6.dp,
-            shadowElevation = if (style.pureBlack) 0.dp else 8.dp,
+            tonalElevation = elevation,
+            shadowElevation = if (elevation > 0.dp) 8.dp else 0.dp,
             modifier = Modifier.widthIn(max = 520.dp),
         ) {
             Row(

@@ -5,7 +5,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,8 +31,11 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.ViewWeek
 import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,15 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.foundation.background
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.preferences.WeekStartDay
 import com.example.ui.HoyViewMode
@@ -156,7 +156,7 @@ fun HoyScreen(
                             )
                         } else {
                             Text(
-                                text = "Hoy",
+                                text = "Hábitos",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
@@ -432,74 +432,91 @@ private fun EmptyHoyView(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val accent = MaterialTheme.colorScheme.primary
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp)
-            .padding(top = 16.dp, bottom = 104.dp),
+            .padding(top = 12.dp, bottom = 104.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
+        ElevatedCard(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = style.cardContainerColor(),
+            ),
+            elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.img_empty_habits_1797578527948),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
+            val border = style.cardBorder()
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
-                    .clip(RoundedCornerShape(28.dp))
-                    .then(
-                        style.cardBorder()?.let { Modifier.border(it, RoundedCornerShape(28.dp)) } ?: Modifier,
-                    ),
-            )
-
-            Text(
-                text = "Empieza tu primer hábito",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-
-            Text(
-                text = "Crea hábitos simples o con contador diario y sigue tu avance visual sin distracciones.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            Column(
+                    .then(if (border != null) Modifier.border(border, RoundedCornerShape(28.dp)) else Modifier)
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier
-                    .widthIn(min = 220.dp, max = 280.dp)
-                    .padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Button(
-                    onClick = onCreateNewClick,
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("empty_create_button"),
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Crear hábito", maxLines = 1, softWrap = false)
+                    Icon(
+                        imageVector = Icons.Rounded.TaskAlt,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(36.dp),
+                    )
                 }
 
-                OutlinedButton(
-                    onClick = onEnterDemoMode,
+                Text(
+                    text = "Empieza tu primer hábito",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    text = "Crea hábitos simples o con contador diario y sigue tu avance visual sin distracciones.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("empty_demo_button"),
+                        .widthIn(min = 220.dp, max = 280.dp)
+                        .padding(top = 4.dp),
                 ) {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Explorar datos de prueba", maxLines = 1, softWrap = false)
+                    Button(
+                        onClick = onCreateNewClick,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("empty_create_button"),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Crear hábito", maxLines = 1, softWrap = false)
+                    }
+
+                    OutlinedButton(
+                        onClick = onEnterDemoMode,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("empty_demo_button"),
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Explorar datos de prueba", maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

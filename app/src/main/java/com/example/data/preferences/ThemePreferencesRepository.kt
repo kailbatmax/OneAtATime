@@ -45,6 +45,13 @@ enum class UiScalePreset(val scale: Float, val label: String, val percentLabel: 
     LARGE(1.10f, "Grande", "110%"),
 }
 
+enum class CardSkin(val label: String) {
+    CLASSIC("Clásico"),
+    GLASS("Cristal"),
+    NEON_AMOLED("Neón AMOLED"),
+    MINIMAL("Minimal"),
+}
+
 data class AppearancePreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val colorStyle: ColorStyle = ColorStyle.MATERIAL_YOU,
@@ -57,6 +64,8 @@ data class AppearancePreferences(
     val hapticsEnabled: Boolean = true,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val uiScale: Float = 1.0f,
+    val cardSkin: CardSkin = CardSkin.CLASSIC,
+    val surfaceOpacity: Float = 1.0f,
     val hasSeenOnboarding: Boolean = false,
     val hasSeenCiclosHint: Boolean = false,
     val hasSeenProgresoHint: Boolean = false,
@@ -75,6 +84,8 @@ class ThemePreferencesRepository(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
         val UI_SCALE = floatPreferencesKey("ui_scale")
+        val CARD_SKIN = stringPreferencesKey("card_skin")
+        val SURFACE_OPACITY = floatPreferencesKey("surface_opacity")
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val HAS_SEEN_CICLOS_HINT = booleanPreferencesKey("has_seen_ciclos_hint")
         val HAS_SEEN_PROGRESO_HINT = booleanPreferencesKey("has_seen_progreso_hint")
@@ -93,6 +104,9 @@ class ThemePreferencesRepository(private val context: Context) {
         val weekStart = runCatching {
             WeekStartDay.valueOf(prefs[Keys.WEEK_START_DAY] ?: WeekStartDay.MONDAY.name)
         }.getOrDefault(WeekStartDay.MONDAY)
+        val skin = runCatching {
+            CardSkin.valueOf(prefs[Keys.CARD_SKIN] ?: CardSkin.CLASSIC.name)
+        }.getOrDefault(CardSkin.CLASSIC)
 
         AppearancePreferences(
             themeMode = mode,
@@ -106,6 +120,8 @@ class ThemePreferencesRepository(private val context: Context) {
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             weekStartDay = weekStart,
             uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(0.80f, 1.15f),
+            cardSkin = skin,
+            surfaceOpacity = (prefs[Keys.SURFACE_OPACITY] ?: 1.0f).coerceIn(0.30f, 1.0f),
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
             hasSeenCiclosHint = prefs[Keys.HAS_SEEN_CICLOS_HINT] ?: false,
             hasSeenProgresoHint = prefs[Keys.HAS_SEEN_PROGRESO_HINT] ?: false,
@@ -157,6 +173,14 @@ class ThemePreferencesRepository(private val context: Context) {
 
     suspend fun setUiScale(scale: Float) {
         context.dataStore.edit { it[Keys.UI_SCALE] = scale.coerceIn(0.80f, 1.15f) }
+    }
+
+    suspend fun setCardSkin(skin: CardSkin) {
+        context.dataStore.edit { it[Keys.CARD_SKIN] = skin.name }
+    }
+
+    suspend fun setSurfaceOpacity(opacity: Float) {
+        context.dataStore.edit { it[Keys.SURFACE_OPACITY] = opacity.coerceIn(0.30f, 1.0f) }
     }
 
     suspend fun setHasSeenOnboarding(seen: Boolean) {

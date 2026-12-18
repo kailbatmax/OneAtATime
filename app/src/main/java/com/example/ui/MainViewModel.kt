@@ -10,6 +10,7 @@ import com.example.data.local.DayCompletionEntity
 import com.example.data.local.HabitMode
 import com.example.data.preferences.AppearancePreferences
 import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.CardSkin
 import com.example.data.preferences.ColorStyle
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.ThemePreferencesRepository
@@ -854,6 +855,14 @@ class MainViewModel(
 
     fun setUiScale(scale: Float) {
         viewModelScope.launch { themePreferences.setUiScale(scale) }
+    }
+
+    fun setCardSkin(skin: CardSkin) {
+        viewModelScope.launch { themePreferences.setCardSkin(skin) }
+    }
+
+    fun setSurfaceOpacity(opacity: Float) {
+        viewModelScope.launch { themePreferences.setSurfaceOpacity(opacity) }
     }
 
     fun setHasSeenOnboarding(seen: Boolean) {

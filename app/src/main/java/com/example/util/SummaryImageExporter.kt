@@ -10,22 +10,86 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
+import com.example.ui.HeatmapCellData
 import com.example.ui.MainUiState
-import com.example.ui.theme.HabitPalette
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import java.io.File
 import java.io.FileOutputStream
 
+internal data class HeatmapMonthRun(
+    val month: Int,
+    val label: String,
+    val startCol: Int,
+    val endCol: Int,
+) {
+    val spanCols: Int get() = endCol - startCol + 1
+}
+
 object SummaryImageExporter {
+
+    internal fun computeVisibleMonthRuns(weeks: List<List<HeatmapCellData>>): List<HeatmapMonthRun> {
+        if (weeks.isEmpty()) return emptyList()
+        val rawRuns = ArrayList<HeatmapMonthRun>()
+        var currentMonth = -1
+        var currentLabel = ""
+        var runStart = 0
+
+        weeks.forEachIndexed { colIdx, week ->
+            val repDay = week.firstOrNull()?.epochDay ?: return@forEachIndexed
+            val m = DateHelper.monthOfYear(repDay)
+            if (m != currentMonth) {
+                if (currentMonth != -1) {
+                    rawRuns.add(
+                        HeatmapMonthRun(
+                            month = currentMonth,
+                            label = currentLabel,
+                            startCol = runStart,
+                            endCol = colIdx - 1,
+                        ),
+                    )
+                }
+                currentMonth = m
+                currentLabel = DateHelper.shortMonthAbbrev(repDay)
+                runStart = colIdx
+            }
+        }
+        if (currentMonth != -1) {
+            rawRuns.add(
+                HeatmapMonthRun(
+                    month = currentMonth,
+                    label = currentLabel,
+                    startCol = runStart,
+                    endCol = weeks.lastIndex,
+                ),
+            )
+        }
+        if (rawRuns.isEmpty()) return emptyList()
+
+        val first = rawRuns.first()
+        val omitFirst = first.spanCols < 3 ||
+            (rawRuns.size > 1 && first.month == rawRuns.last().month && first.spanCols <= 3)
+
+        val candidateRuns = if (omitFirst) rawRuns.drop(1) else rawRuns
+        // Avoid trailing 1-col stub colliding if needed, though end month should stay visible
+        return candidateRuns
+    }
 
     fun shareHeatmapSummary(
         context: Context,
         uiState: MainUiState,
         isDark: Boolean,
         primaryArgb: Int,
+        accentArgb: Int = primaryArgb,
+        isSingleHabit: Boolean = false,
     ) {
-        val bitmap = renderBitmap(uiState, isDark, primaryArgb)
+        val bitmap = renderBitmap(
+            uiState = uiState,
+            isDark = isDark,
+            primaryArgb = primaryArgb,
+            accentArgb = accentArgb,
+            isSingleHabit = isSingleHabit,
+        )
         val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(sharedDir, "one_at_a_time_constancia.png")
         FileOutputStream(file).use { out ->
@@ -49,10 +113,12 @@ object SummaryImageExporter {
         context.startActivity(chooser)
     }
 
-    private fun renderBitmap(
+    internal fun renderBitmap(
         uiState: MainUiState,
         isDark: Boolean,
         primaryArgb: Int,
+        accentArgb: Int = primaryArgb,
+        isSingleHabit: Boolean = false,
     ): Bitmap {
         val width = 1480
         val height = 740
@@ -84,26 +150,40 @@ object SummaryImageExporter {
             color = textSecondary
             textSize = 22f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
         }
         val statValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryArgb
+            color = accentArgb
             textSize = 42f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
 
-        canvas.drawText("Constancia · One at a time", 84f, 120f, titlePaint)
+        val selectedCal = uiState.selectedFilterCalendarId?.let { id ->
+            uiState.calendars.firstOrNull { it.entity.id == id }
+        }
+        val headerTitle = if (selectedCal != null) {
+            "Constancia · ${selectedCal.entity.name}"
+        } else {
+            "Constancia · One at a time"
+        }
+        canvas.drawText(headerTitle, 84f, 120f, titlePaint)
         canvas.drawText("Últimos 12 meses", 84f, 162f, subPaint)
 
-        // Legend "Menos ... Más" in top-right
+        // Legend "Menos •••• Más" in top-right matching exact 4 levels: 0 (empty), 30%, 60%, 100%
         val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         val legendRight = width - 92f
         val legendY = 128f
         subPaint.textAlign = Paint.Align.RIGHT
         canvas.drawText("Más", legendRight, legendY + 8f, subPaint)
-        val alphas = listOf(1f, 0.72f, 0.42f, 0.18f)
+        val legendColors = listOf(
+            accentArgb,
+            withAlpha(accentArgb, 0.60f),
+            withAlpha(accentArgb, 0.30f),
+            emptyCellColor,
+        )
         var cursorX = legendRight - 64f
-        alphas.forEach { a ->
-            legendPaint.color = withAlpha(primaryArgb, a)
+        legendColors.forEach { swatchColor ->
+            legendPaint.color = swatchColor
             canvas.drawRoundRect(RectF(cursorX - 22f, legendY - 12f, cursorX, legendY + 10f), 5f, 5f, legendPaint)
             cursorX -= 28f
         }
@@ -123,7 +203,7 @@ object SummaryImageExporter {
             canvas.drawText(label, x, 276f, subPaint)
         }
 
-        // Annual Heatmap grid with month headers above columns
+        // Annual Heatmap grid with centered month headers above week spans
         val weeks = uiState.progress.heatmapWeeks
         if (weeks.isNotEmpty()) {
             val gridLeft = 84f
@@ -136,24 +216,18 @@ object SummaryImageExporter {
             val cellSize = minOf((gridW - gap * (cols - 1)) / cols, 28f)
             val totalW = cols * cellSize + (cols - 1) * gap
             val startX = gridLeft + (gridW - totalW) / 2f
-            val maxRef = uiState.calendars.size.coerceAtLeast(1)
 
-            var prevMonth = -1
-            var lastLabeledCol = -10
+            val monthRuns = computeVisibleMonthRuns(weeks)
+            monthRuns.forEach { run ->
+                val runStartX = startX + run.startCol * (cellSize + gap)
+                val runEndX = startX + run.endCol * (cellSize + gap) + cellSize
+                val centerX = (runStartX + runEndX) / 2f
+                canvas.drawText(run.label, centerX, monthHeaderY, monthPaint)
+            }
+
             val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
             weeks.forEachIndexed { colIdx, week ->
                 val x = startX + colIdx * (cellSize + gap)
-                val repDay = week.firstOrNull()?.epochDay
-                if (repDay != null) {
-                    val m = DateHelper.monthOfYear(repDay)
-                    if (m != prevMonth) {
-                        if (colIdx - lastLabeledCol >= 3) {
-                            canvas.drawText(DateHelper.shortMonthAbbrev(repDay), x, monthHeaderY, monthPaint)
-                            lastLabeledCol = colIdx
-                        }
-                        prevMonth = m
-                    }
-                }
 
                 val weeklyGoals = week.firstOrNull()?.weeklyGoalsMetInWeek ?: 0
                 if (weeklyGoals > 0) {
@@ -163,21 +237,25 @@ object SummaryImageExporter {
 
                 week.forEachIndexed { rowIdx, cell ->
                     val y = gridTop + rowIdx * (cellSize + gap)
+                    val completedCount = cell.completedCalendars.size
                     val ratioSum = cell.totalRatioSum
-                    val count = cell.completedCalendars.size
-                    cellPaint.color = when {
-                        ratioSum <= 0f -> emptyCellColor
-                        count <= 1 && cell.completedCalendars.isNotEmpty() -> {
-                            val base = HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
-                                .color(isDark).toArgb()
-                            withAlpha(base, (0.4f + 0.6f * ratioSum.coerceIn(0f, 1f)))
+
+                    cellPaint.color = if (isSingleHabit) {
+                        when {
+                            ratioSum <= 0f -> emptyCellColor
+                            completedCount > 0 || ratioSum >= 0.99f -> accentArgb
+                            ratioSum >= 0.5f -> withAlpha(accentArgb, 0.60f)
+                            else -> withAlpha(accentArgb, 0.30f)
                         }
-                        else -> {
-                            val ratio = (ratioSum / maxRef.toFloat()).coerceIn(0.35f, 1f)
-                            val base = if (cell.weeklyGoalsMetInWeek >= 2) goldArgb else primaryArgb
-                            withAlpha(base, 0.35f + 0.65f * ratio)
+                    } else {
+                        when {
+                            completedCount >= 3 -> accentArgb
+                            completedCount == 2 -> withAlpha(accentArgb, 0.60f)
+                            completedCount == 1 || ratioSum > 0f -> withAlpha(accentArgb, 0.30f)
+                            else -> emptyCellColor
                         }
                     }
+
                     canvas.drawRoundRect(
                         RectF(x, y, x + cellSize, y + cellSize),
                         6f,
