@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,7 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.ViewWeek
@@ -37,12 +42,18 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +64,7 @@ import com.example.data.local.ActivityCalendarEntity
 import com.example.data.preferences.WeekStartDay
 import com.example.ui.HoyViewMode
 import com.example.ui.MainUiState
+import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.HabitHeatmapCard
 import com.example.ui.components.HabitWeeklyStripCard
 import com.example.ui.components.IndividualActivityCalendarCard
@@ -61,6 +73,7 @@ import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
+import com.example.util.HapticEngine
 
 @Composable
 fun HoyScreen(
@@ -75,13 +88,28 @@ fun HoyScreen(
     onAdjustCounter: (calendarId: Long, epochDay: Long, delta: Int) -> Unit,
     onCreateNewClick: () -> Unit,
     onEditCalendarClick: (ActivityCalendarEntity) -> Unit,
+    onArchiveCalendarClick: (ActivityCalendarEntity) -> Unit,
+    onDeleteCalendarClick: (ActivityCalendarEntity) -> Unit,
     onEnterDemoMode: () -> Unit,
     onExitDemoMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val context = LocalContext.current
+    val view = LocalView.current
     val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val startsOnSunday = uiState.appearance.weekStartDay == WeekStartDay.SUNDAY
+
+    val allDoneToday = uiState.progress.totalCalendars > 0 &&
+        uiState.progress.todayCompletedCount >= uiState.progress.totalCalendars
+
+    var previousAllDone by remember { mutableStateOf(allDoneToday) }
+    LaunchedEffect(allDoneToday, uiState.progress.totalCalendars) {
+        if (allDoneToday && !previousAllDone && uiState.progress.totalCalendars > 0) {
+            HapticEngine.doublePulse(context, style.hapticsEnabled, view)
+        }
+        previousAllDone = allDoneToday
+    }
 
     if (uiState.calendars.isEmpty() && !uiState.isLoading) {
         EmptyHoyView(
@@ -99,35 +127,7 @@ fun HoyScreen(
     ) {
         if (uiState.isDemoMode) {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    border = style.cardBorder(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Modo demo activo (datos temporales)",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = onExitDemoMode,
-                            modifier = Modifier.testTag("exit_demo_banner_btn"),
-                        ) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Salir")
-                        }
-                    }
-                }
+                DemoModeBanner(onExitDemoMode = onExitDemoMode)
             }
         }
 
@@ -147,6 +147,7 @@ fun HoyScreen(
                             Text(
                                 text = DateHelper.greetingForCurrentHour(),
                                 style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
                             Text(
                                 text = "Un hábito a la vez",
@@ -157,6 +158,7 @@ fun HoyScreen(
                             Text(
                                 text = "Hoy",
                                 style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
                         }
                     }
@@ -209,11 +211,51 @@ fun HoyScreen(
                     }
                 }
 
-                // 3-view selector: Mapa de calor / Semanal / Mensual
+                // Celebration micro-reward banner when all daily habits are done
+                AnimatedVisibility(
+                    visible = allDoneToday,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = style.cardBorder(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("all_done_today_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Celebration,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = "¡Todo listo por hoy!",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+
+                // 3-view selector: Mapa / Semana / Mes
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     SegmentedButton(
                         selected = uiState.hoyViewMode == HoyViewMode.HEATMAP,
-                        onClick = { onViewModeChange(HoyViewMode.HEATMAP) },
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            onViewModeChange(HoyViewMode.HEATMAP)
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                         icon = {
                             Icon(
@@ -228,7 +270,10 @@ fun HoyScreen(
                     }
                     SegmentedButton(
                         selected = uiState.hoyViewMode == HoyViewMode.WEEKLY,
-                        onClick = { onViewModeChange(HoyViewMode.WEEKLY) },
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            onViewModeChange(HoyViewMode.WEEKLY)
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                         icon = {
                             Icon(
@@ -243,7 +288,10 @@ fun HoyScreen(
                     }
                     SegmentedButton(
                         selected = uiState.hoyViewMode == HoyViewMode.MONTHLY,
-                        onClick = { onViewModeChange(HoyViewMode.MONTHLY) },
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            onViewModeChange(HoyViewMode.MONTHLY)
+                        },
                         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                         icon = {
                             Icon(
@@ -287,6 +335,8 @@ fun HoyScreen(
                                     onAdjustTodayCounter = { d -> onAdjustCounter(item.entity.id, uiState.todayEpochDay, d) },
                                     onOpenDaySheet = onOpenDaySheet,
                                     onEditClick = onEditCalendarClick,
+                                    onArchiveClick = onArchiveCalendarClick,
+                                    onDeleteClick = onDeleteCalendarClick,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -303,6 +353,8 @@ fun HoyScreen(
                             onAdjustTodayCounter = { d -> onAdjustCounter(item.entity.id, uiState.todayEpochDay, d) },
                             onOpenDaySheet = onOpenDaySheet,
                             onEditClick = onEditCalendarClick,
+                            onArchiveClick = onArchiveCalendarClick,
+                            onDeleteClick = onDeleteCalendarClick,
                         )
                     }
                 }
@@ -317,6 +369,8 @@ fun HoyScreen(
                         onToggleDay = { day -> onToggleDay(item.entity.id, day) },
                         onAdjustCounter = { day, d -> onAdjustCounter(item.entity.id, day, d) },
                         onEditClick = onEditCalendarClick,
+                        onArchiveClick = onArchiveCalendarClick,
+                        onDeleteClick = onDeleteCalendarClick,
                     )
                 }
             }
@@ -338,6 +392,8 @@ fun HoyScreen(
                                     onToggleDay = onToggleDay,
                                     onAdjustCounter = onAdjustCounter,
                                     onEditClick = onEditCalendarClick,
+                                    onArchiveClick = onArchiveCalendarClick,
+                                    onDeleteClick = onDeleteCalendarClick,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -354,6 +410,8 @@ fun HoyScreen(
                             onToggleDay = onToggleDay,
                             onAdjustCounter = onAdjustCounter,
                             onEditClick = onEditCalendarClick,
+                            onArchiveClick = onArchiveCalendarClick,
+                            onDeleteClick = onDeleteCalendarClick,
                         )
                     }
                 }
@@ -404,6 +462,7 @@ private fun EmptyHoyView(
             Text(
                 text = "Empieza tu primer hábito",
                 style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
             )
 
@@ -414,26 +473,33 @@ private fun EmptyHoyView(
                 textAlign = TextAlign.Center,
             )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(top = 4.dp),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .widthIn(min = 220.dp, max = 280.dp)
+                    .padding(top = 4.dp),
             ) {
                 Button(
                     onClick = onCreateNewClick,
-                    modifier = Modifier.testTag("empty_create_button"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("empty_create_button"),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Crear hábito")
+                    Text("Crear hábito", maxLines = 1, softWrap = false)
                 }
 
                 OutlinedButton(
                     onClick = onEnterDemoMode,
-                    modifier = Modifier.testTag("empty_demo_button"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("empty_demo_button"),
                 ) {
                     Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Probar demo")
+                    Text("Explorar datos de prueba", maxLines = 1, softWrap = false)
                 }
             }
         }

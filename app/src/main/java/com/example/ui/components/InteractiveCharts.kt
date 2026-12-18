@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +21,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -38,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +56,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +71,7 @@ import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
+import com.example.util.HapticEngine
 import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -544,6 +551,8 @@ fun AccumulatedHeatmapCard(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val context = LocalContext.current
+    val view = LocalView.current
     var selectedCell by remember(heatmapWeeks) {
         mutableStateOf(heatmapWeeks.lastOrNull()?.lastOrNull())
     }
@@ -552,6 +561,11 @@ fun AccumulatedHeatmapCard(
     val baseAccent = MaterialTheme.colorScheme.primary
     val selectedBorderColor = MaterialTheme.colorScheme.onSurface
     val maxCount = maxReference.coerceAtLeast(1)
+
+    val scrollState = rememberScrollState()
+    LaunchedEffect(heatmapWeeks.size) {
+        scrollState.scrollTo(scrollState.maxValue)
+    }
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -576,13 +590,14 @@ fun AccumulatedHeatmapCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Mapa de calor",
+                        text = "Constancia",
                         style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
                     )
                     Text(
-                        text = "Últimas 12 semanas",
+                        text = "Últimos 12 meses",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -622,79 +637,127 @@ fun AccumulatedHeatmapCard(
 
             if (heatmapWeeks.isNotEmpty()) {
                 val weekCount = heatmapWeeks.size
+                val cellSizeDp = 15.dp
+                val gapDp = 4.dp
+                val colStepDp = cellSizeDp + gapDp
+                val totalGridWidthDp = colStepDp * weekCount
+                val monthHeaderHeightDp = 18.dp
+                val dotsHeightDp = 10.dp
+                val gridHeightDp = colStepDp * 7
+
+                // Determine month header labels at week boundaries
+                val monthLabels = remember(heatmapWeeks) {
+                    val result = ArrayList<Pair<Int, String>>()
+                    var prevMonth = -1
+                    var lastLabeledIdx = -10
+                    heatmapWeeks.forEachIndexed { colIdx, week ->
+                        val repDay = week.firstOrNull()?.epochDay ?: return@forEachIndexed
+                        val m = DateHelper.monthOfYear(repDay)
+                        if (m != prevMonth) {
+                            if (colIdx - lastLabeledIdx >= 3) {
+                                result.add(colIdx to DateHelper.shortMonthAbbrev(repDay))
+                                lastLabeledIdx = colIdx
+                            }
+                            prevMonth = m
+                        }
+                    }
+                    result
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(176.dp)
+                        .horizontalScroll(scrollState)
                         .testTag("heatmap_canvas"),
                 ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(heatmapWeeks) {
-                                detectTapGestures { offset ->
-                                    val topHeader = 16.dp.toPx()
-                                    val colW = size.width / weekCount
-                                    val rowH = (size.height - topHeader) / 7f
-                                    val colIdx = (offset.x / colW).toInt().coerceIn(0, weekCount - 1)
-                                    val rowIdx = ((offset.y - topHeader) / rowH).toInt().coerceIn(0, 6)
-                                    selectedCell = heatmapWeeks[colIdx][rowIdx]
-                                }
-                            },
-                    ) {
-                        val topHeader = 16.dp.toPx()
-                        val colW = size.width / weekCount
-                        val rowH = (size.height - topHeader) / 7f
-                        val cellSize = (min(colW, rowH) * 0.78f).coerceAtLeast(6f)
-
-                        heatmapWeeks.forEachIndexed { colIdx, week ->
-                            val xLeft = colIdx * colW + (colW - cellSize) / 2f
-                            val weeklyGoals = week.firstOrNull()?.weeklyGoalsMetInWeek ?: 0
-
-                            if (weeklyGoals > 0) {
-                                drawCircle(
-                                    color = if (weeklyGoals >= 2) goldAccent else goldAccent.copy(alpha = 0.55f),
-                                    radius = if (weeklyGoals >= 2) 3.5.dp.toPx() else 2.2.dp.toPx(),
-                                    center = Offset(colIdx * colW + colW / 2f, 7.dp.toPx()),
+                    Column(modifier = Modifier.width(totalGridWidthDp)) {
+                        // Month labels row aligned above columns
+                        Box(
+                            modifier = Modifier
+                                .width(totalGridWidthDp)
+                                .height(monthHeaderHeightDp),
+                        ) {
+                            monthLabels.forEach { (colIdx, label) ->
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.offset(x = colStepDp * colIdx),
                                 )
                             }
+                        }
 
-                            week.forEachIndexed { rowIdx, cell ->
-                                val yTop = topHeader + rowIdx * rowH + (rowH - cellSize) / 2f
-                                val ratioSum = cell.totalRatioSum
-                                val count = cell.completedCalendars.size
-                                val fillColor = when {
-                                    ratioSum <= 0f -> emptyColor
-                                    count <= 1 && cell.completedCalendars.isNotEmpty() -> {
-                                        HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
-                                            .color(style.isDark)
-                                            .copy(alpha = 0.35f + 0.65f * ratioSum.coerceIn(0f, 1f))
+                        Canvas(
+                            modifier = Modifier
+                                .width(totalGridWidthDp)
+                                .height(dotsHeightDp + gridHeightDp)
+                                .pointerInput(heatmapWeeks) {
+                                    detectTapGestures { offset ->
+                                        val topOffset = dotsHeightDp.toPx()
+                                        val colW = colStepDp.toPx()
+                                        val rowH = colStepDp.toPx()
+                                        val colIdx = (offset.x / colW).toInt().coerceIn(0, weekCount - 1)
+                                        val rowIdx = ((offset.y - topOffset) / rowH).toInt().coerceIn(0, 6)
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        selectedCell = heatmapWeeks[colIdx][rowIdx]
                                     }
-                                    else -> {
-                                        val ratio = (ratioSum / maxCount.toFloat()).coerceIn(0.35f, 1f)
-                                        if (cell.weeklyGoalsMetInWeek >= 2) {
-                                            goldAccent.copy(alpha = 0.55f + 0.45f * ratio)
-                                        } else {
-                                            baseAccent.copy(alpha = 0.35f + 0.65f * ratio)
-                                        }
-                                    }
+                                },
+                        ) {
+                            val topOffset = dotsHeightDp.toPx()
+                            val colW = colStepDp.toPx()
+                            val cellPx = cellSizeDp.toPx()
+
+                            heatmapWeeks.forEachIndexed { colIdx, week ->
+                                val xLeft = colIdx * colW
+                                val weeklyGoals = week.firstOrNull()?.weeklyGoalsMetInWeek ?: 0
+
+                                if (weeklyGoals > 0) {
+                                    drawCircle(
+                                        color = if (weeklyGoals >= 2) goldAccent else goldAccent.copy(alpha = 0.55f),
+                                        radius = if (weeklyGoals >= 2) 3.dp.toPx() else 2.dp.toPx(),
+                                        center = Offset(xLeft + cellPx / 2f, 4.dp.toPx()),
+                                    )
                                 }
 
-                                drawRoundRect(
-                                    color = fillColor,
-                                    topLeft = Offset(xLeft, yTop),
-                                    size = Size(cellSize, cellSize),
-                                    cornerRadius = CornerRadius(4.dp.toPx()),
-                                )
+                                week.forEachIndexed { rowIdx, cell ->
+                                    val yTop = topOffset + rowIdx * colW
+                                    val ratioSum = cell.totalRatioSum
+                                    val count = cell.completedCalendars.size
+                                    val fillColor = when {
+                                        ratioSum <= 0f -> emptyColor
+                                        count <= 1 && cell.completedCalendars.isNotEmpty() -> {
+                                            HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
+                                                .color(style.isDark)
+                                                .copy(alpha = 0.35f + 0.65f * ratioSum.coerceIn(0f, 1f))
+                                        }
+                                        else -> {
+                                            val ratio = (ratioSum / maxCount.toFloat()).coerceIn(0.35f, 1f)
+                                            if (cell.weeklyGoalsMetInWeek >= 2) {
+                                                goldAccent.copy(alpha = 0.55f + 0.45f * ratio)
+                                            } else {
+                                                baseAccent.copy(alpha = 0.35f + 0.65f * ratio)
+                                            }
+                                        }
+                                    }
 
-                                if (selectedCell?.epochDay == cell.epochDay) {
                                     drawRoundRect(
-                                        color = selectedBorderColor,
-                                        topLeft = Offset(xLeft - 1.5.dp.toPx(), yTop - 1.5.dp.toPx()),
-                                        size = Size(cellSize + 3.dp.toPx(), cellSize + 3.dp.toPx()),
-                                        cornerRadius = CornerRadius(5.dp.toPx()),
-                                        style = Stroke(width = 1.8.dp.toPx()),
+                                        color = fillColor,
+                                        topLeft = Offset(xLeft, yTop),
+                                        size = Size(cellPx, cellPx),
+                                        cornerRadius = CornerRadius(3.5.dp.toPx()),
                                     )
+
+                                    if (selectedCell?.epochDay == cell.epochDay) {
+                                        drawRoundRect(
+                                            color = selectedBorderColor,
+                                            topLeft = Offset(xLeft - 1.5.dp.toPx(), yTop - 1.5.dp.toPx()),
+                                            size = Size(cellPx + 3.dp.toPx(), cellPx + 3.dp.toPx()),
+                                            cornerRadius = CornerRadius(4.5.dp.toPx()),
+                                            style = Stroke(width = 1.6.dp.toPx()),
+                                        )
+                                    }
                                 }
                             }
                         }

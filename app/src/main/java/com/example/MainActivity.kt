@@ -61,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +99,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.OneAtATimeTheme
 import com.example.util.DateHelper
+import com.example.util.HapticEngine
 import com.example.widget.OneAtATimeWidget
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -176,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 blurEnabled = uiState.appearance.blurEnabled,
                 backgroundPattern = uiState.appearance.backgroundPattern,
                 hapticsEnabled = uiState.appearance.hapticsEnabled,
+                uiScale = uiState.appearance.uiScale,
             ) {
                 ExpressiveBackground {
                     if (!uiState.isLoading) {
@@ -235,6 +239,9 @@ private fun OneAtATimeApp(
     val currentDestination = backStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val view = LocalView.current
+    val hapticsEnabled = uiState.appearance.hapticsEnabled
 
     var showCreateEditSheet by remember { mutableStateOf(false) }
     var editingCalendar by remember { mutableStateOf<ActivityCalendarEntity?>(null) }
@@ -282,6 +289,7 @@ private fun OneAtATimeApp(
     val isOnCiclos = currentDestination?.hasRoute<RouteCiclos>() ?: openCiclosInitial
 
     fun navigateTo(route: Any) {
+        HapticEngine.click(context, hapticsEnabled, view)
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
@@ -314,6 +322,7 @@ private fun OneAtATimeApp(
                 if (isOnHoy && uiState.calendars.isNotEmpty()) {
                     ExtendedFloatingActionButton(
                         onClick = {
+                            HapticEngine.click(context, hapticsEnabled, view)
                             editingCalendar = null
                             showCreateEditSheet = true
                         },
@@ -326,6 +335,7 @@ private fun OneAtATimeApp(
                 } else if (isOnCiclos && uiState.cycles.isNotEmpty()) {
                     ExtendedFloatingActionButton(
                         onClick = {
+                            HapticEngine.click(context, hapticsEnabled, view)
                             editingCycle = null
                             showCreateEditCycleSheet = true
                         },
@@ -397,6 +407,33 @@ private fun OneAtATimeApp(
                                     editingCalendar = cal
                                     showCreateEditSheet = true
                                 },
+                                onArchiveCalendarClick = { cal ->
+                                    viewModel.setCalendarArchived(cal, true)
+                                    scope.launch {
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = "Actividad archivada",
+                                            actionLabel = "Deshacer",
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            viewModel.setCalendarArchived(cal, false)
+                                        }
+                                    }
+                                },
+                                onDeleteCalendarClick = { cal ->
+                                    viewModel.deleteCalendar(cal.id) {
+                                        scope.launch {
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = "Actividad eliminada",
+                                                actionLabel = "Deshacer",
+                                                duration = SnackbarDuration.Short,
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                viewModel.undoDeleteCalendar()
+                                            }
+                                        }
+                                    }
+                                },
                                 onEnterDemoMode = viewModel::enterDemoMode,
                                 onExitDemoMode = viewModel::exitDemoMode,
                             )
@@ -422,6 +459,34 @@ private fun OneAtATimeApp(
                                     editingCycle = cycle
                                     showCreateEditCycleSheet = true
                                 },
+                                onArchiveCycleClick = { cycle ->
+                                    viewModel.setCycleArchived(cycle, true)
+                                    scope.launch {
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = "Ciclo archivado",
+                                            actionLabel = "Deshacer",
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            viewModel.setCycleArchived(cycle, false)
+                                        }
+                                    }
+                                },
+                                onDeleteCycleClick = { cycle ->
+                                    viewModel.deleteCycle(cycle.id) {
+                                        scope.launch {
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = "Ciclo eliminado",
+                                                actionLabel = "Deshacer",
+                                                duration = SnackbarDuration.Short,
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                viewModel.undoDeleteCycle()
+                                            }
+                                        }
+                                    }
+                                },
+                                onDismissHint = { viewModel.setHasSeenCiclosHint(true) },
                                 onEnterDemoMode = viewModel::enterDemoMode,
                                 onExitDemoMode = viewModel::exitDemoMode,
                             )
@@ -433,6 +498,8 @@ private fun OneAtATimeApp(
                                 onSelectFilterCalendar = viewModel::setFilterCalendar,
                                 onSelectRange = viewModel::setProgressRange,
                                 onOpenDaySheet = { day -> selectedDayForSheet = day },
+                                onDismissHint = { viewModel.setHasSeenProgresoHint(true) },
+                                onExitDemoMode = viewModel::exitDemoMode,
                             )
                         }
                         composable<RouteAjustes> {
@@ -448,7 +515,20 @@ private fun OneAtATimeApp(
                                 onSetShowGreeting = viewModel::setShowGreeting,
                                 onSetHapticsEnabled = viewModel::setHapticsEnabled,
                                 onSetWeekStartDay = viewModel::setWeekStartDay,
+                                onSetUiScale = viewModel::setUiScale,
                                 onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
+                                onRestoreArchivedCalendar = { cal ->
+                                    viewModel.setCalendarArchived(cal, false)
+                                },
+                                onDeleteArchivedCalendar = { cal ->
+                                    viewModel.deleteCalendar(cal.id)
+                                },
+                                onRestoreArchivedCycle = { cycle ->
+                                    viewModel.setCycleArchived(cycle, false)
+                                },
+                                onDeleteArchivedCycle = { cycle ->
+                                    viewModel.deleteCycle(cycle.id)
+                                },
                                 onShowOnboarding = onReplayOnboarding,
                                 onEnterDemoMode = viewModel::enterDemoMode,
                                 onExitDemoMode = viewModel::exitDemoMode,

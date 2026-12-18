@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,11 +30,19 @@ enum class BackgroundPattern {
     NONE,
     DOTS,
     GRID,
+    WAVES,
 }
 
 enum class WeekStartDay {
     MONDAY,
     SUNDAY,
+}
+
+enum class UiScalePreset(val scale: Float, val label: String, val percentLabel: String) {
+    VERY_COMPACT(0.85f, "Muy compacta", "85%"),
+    COMPACT(0.92f, "Compacta", "92%"),
+    NORMAL(1.00f, "Normal", "100%"),
+    LARGE(1.10f, "Grande", "110%"),
 }
 
 data class AppearancePreferences(
@@ -47,7 +56,10 @@ data class AppearancePreferences(
     val showGreeting: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    val uiScale: Float = 1.0f,
     val hasSeenOnboarding: Boolean = false,
+    val hasSeenCiclosHint: Boolean = false,
+    val hasSeenProgresoHint: Boolean = false,
 )
 
 class ThemePreferencesRepository(private val context: Context) {
@@ -62,7 +74,10 @@ class ThemePreferencesRepository(private val context: Context) {
         val SHOW_GREETING = booleanPreferencesKey("show_greeting")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
+        val UI_SCALE = floatPreferencesKey("ui_scale")
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
+        val HAS_SEEN_CICLOS_HINT = booleanPreferencesKey("has_seen_ciclos_hint")
+        val HAS_SEEN_PROGRESO_HINT = booleanPreferencesKey("has_seen_progreso_hint")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = context.dataStore.data.map { prefs ->
@@ -90,7 +105,10 @@ class ThemePreferencesRepository(private val context: Context) {
             showGreeting = prefs[Keys.SHOW_GREETING] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             weekStartDay = weekStart,
+            uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(0.80f, 1.15f),
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
+            hasSeenCiclosHint = prefs[Keys.HAS_SEEN_CICLOS_HINT] ?: false,
+            hasSeenProgresoHint = prefs[Keys.HAS_SEEN_PROGRESO_HINT] ?: false,
         )
     }
 
@@ -137,7 +155,19 @@ class ThemePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.WEEK_START_DAY] = day.name }
     }
 
+    suspend fun setUiScale(scale: Float) {
+        context.dataStore.edit { it[Keys.UI_SCALE] = scale.coerceIn(0.80f, 1.15f) }
+    }
+
     suspend fun setHasSeenOnboarding(seen: Boolean) {
         context.dataStore.edit { it[Keys.HAS_SEEN_ONBOARDING] = seen }
+    }
+
+    suspend fun setHasSeenCiclosHint(seen: Boolean) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_CICLOS_HINT] = seen }
+    }
+
+    suspend fun setHasSeenProgresoHint(seen: Boolean) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_PROGRESO_HINT] = seen }
     }
 }

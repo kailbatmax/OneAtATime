@@ -27,6 +27,7 @@ data class ActivityCalendarEntity(
     val habitMode: String = HabitMode.SIMPLE.name,
     val dailyGoalCount: Int = 1,
     val showInWidget: Boolean = true,
+    val isArchived: Boolean = false,
     val sortOrder: Int = 0,
     val createdAtEpochDay: Long,
 ) {
@@ -75,6 +76,7 @@ data class CycleTaskEntity(
     val reminderWeekdaysMask: Int = 0,
     val reminderMessage: String = "",
     val snoozeMinutes: Int = 15,
+    val isArchived: Boolean = false,
     val sortOrder: Int = 0,
     val createdAtEpochDay: Long,
 ) {

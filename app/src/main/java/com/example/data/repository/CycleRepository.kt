@@ -91,6 +91,12 @@ class CycleRepository(
         return cycle.copy(id = newId)
     }
 
+    suspend fun setCycleArchived(cycle: CycleTaskEntity, archived: Boolean): CycleTaskEntity {
+        val updated = cycle.copy(isArchived = archived)
+        cycleDao.updateCycle(updated)
+        return updated
+    }
+
     companion object {
         fun buildDemoSampleCycles(today: Long = DateHelper.todayEpochDay()): List<CycleTaskEntity> {
             return listOf(

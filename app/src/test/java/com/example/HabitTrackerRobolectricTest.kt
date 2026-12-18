@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -21,11 +22,14 @@ import com.example.data.local.AppDatabase
 import com.example.data.local.CycleReminderScheduleType
 import com.example.data.local.CycleTaskEntity
 import com.example.data.local.HabitMode
+import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.ThemePreferencesRepository
 import com.example.data.repository.CycleRepository
 import com.example.data.repository.HabitCalendarRepository
 import com.example.notifications.CycleAlarmScheduler
 import com.example.util.DateHelper
 import com.example.util.YearMonthKey
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -57,10 +61,11 @@ class HabitTrackerRobolectricTest {
         val weeks = DateHelper.monthCalendarWeeks(YearMonthKey(2026, 3), startsOnSunday = true)
         assertTrue(weeks.isNotEmpty())
         assertTrue(weeks.all { it.size == 7 })
+        assertTrue(DateHelper.shortMonthAbbrev(monday).isNotBlank())
     }
 
     @Test
-    fun `room repository supports counter habits cycles and json backup`() = runBlocking {
+    fun `room repository supports counter habits archiving cycles and json backup`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
@@ -118,15 +123,27 @@ class HabitTrackerRobolectricTest {
             assertEquals(5, waterRow.todayCount)
             assertFalse(waterRow.todayCompleted)
 
+            // Archive gym habit -> hidden from widget rows while preserving completion data
+            val gymEntity = db.habitDao().getCalendarsOnce().first { it.id == gymId }
+            habitRepo.setCalendarArchived(gymEntity, archived = true)
+            assertEquals(1, habitRepo.getWidgetRowsOnce(today).size)
+
+            // Archive and restore cycle
+            val archivedCycle = cycleRepo.setCycleArchived(cycle, archived = true)
+            assertTrue(archivedCycle.isArchived)
+            val restoredCycle = cycleRepo.setCycleArchived(archivedCycle, archived = false)
+            assertFalse(restoredCycle.isArchived)
+
             val resetCycle = cycleRepo.completeCycleToday(cycle.id, today)
             assertNotNull(resetCycle)
             assertEquals(today, resetCycle!!.lastCompletedEpochDay)
             assertEquals(1, resetCycle.completedCount)
 
-            // Export and import JSON backup including cycles
+            // Export and import JSON backup including archived status and cycles
             val backupJson = habitRepo.exportBackupJson()
             val decoded = BackupSerializer.deserialize(backupJson)
             assertEquals(2, decoded.calendars.size)
+            assertTrue(decoded.calendars.first { it.name == "Ir al gym" }.isArchived)
             assertEquals(1, decoded.cycles.size)
 
             habitRepo.clearAllData()
@@ -140,6 +157,22 @@ class HabitTrackerRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `theme preferences store ui scale waves pattern and hint flags`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefsRepo = ThemePreferencesRepository(context)
+        prefsRepo.setUiScale(0.92f)
+        prefsRepo.setBackgroundPattern(BackgroundPattern.WAVES)
+        prefsRepo.setHasSeenCiclosHint(true)
+        prefsRepo.setHasSeenProgresoHint(true)
+
+        val current = prefsRepo.preferencesFlow.first()
+        assertEquals(0.92f, current.uiScale, 0.001f)
+        assertEquals(BackgroundPattern.WAVES, current.backgroundPattern)
+        assertTrue(current.hasSeenCiclosHint)
+        assertTrue(current.hasSeenProgresoHint)
     }
 
     @Test
@@ -192,7 +225,7 @@ class HabitTrackerRobolectricTest {
     }
 
     @Test
-    fun `onboarding skip create habit and cycle from offline templates across 4 tabs`() {
+    fun `onboarding skip create habit with live preview progressive disclosure and polished 4 tabs`() {
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("onboarding_skip_button").fetchSemanticsNodes().isNotEmpty() ||
                 composeRule.onAllNodesWithTag("empty_create_button").fetchSemanticsNodes().isNotEmpty()
@@ -211,8 +244,19 @@ class HabitTrackerRobolectricTest {
             composeRule.onAllNodesWithTag("templates_row").fetchSemanticsNodes().isNotEmpty()
         }
 
+        // Live preview card and progressive disclosure "Más opciones"
+        composeRule.onNodeWithTag("activity_live_preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("more_options_toggle").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithTag("mode_simple_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("¿Cómo lo mides?").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_simple_btn").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mode_counter_btn").performScrollTo().assertIsDisplayed()
+
         // Tap offline habit template and save
         composeRule.onNodeWithTag("templates_row")
+            .performScrollTo()
             .performScrollToNode(hasTestTag("template_chip_hydration"))
         composeRule.onNodeWithTag("template_chip_hydration").performClick()
         composeRule.waitForIdle()
@@ -233,15 +277,20 @@ class HabitTrackerRobolectricTest {
         composeRule.onNodeWithTag("hoy_view_heatmap").performClick()
         composeRule.waitForIdle()
 
-        // Navigate to Ciclos, create cycle from offline template, and reset it
+        // Navigate to Ciclos, dismiss contextual hint, create cycle from offline template
         composeRule.onNodeWithTag("nav_ciclos").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("empty_create_cycle_button").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithTag("dismiss_ciclos_hint").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("dismiss_ciclos_hint").performClick()
+            composeRule.waitForIdle()
         }
         composeRule.onNodeWithTag("empty_create_cycle_button").performClick()
         composeRule.waitUntil(timeoutMillis = 3_000) {
             composeRule.onAllNodesWithTag("cycle_templates_row").fetchSemanticsNodes().isNotEmpty()
         }
+        composeRule.onNodeWithTag("cycle_live_preview").assertIsDisplayed()
         composeRule.onNodeWithTag("cycle_template_bed").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("save_cycle_button").performClick()
@@ -252,17 +301,40 @@ class HabitTrackerRobolectricTest {
         composeRule.onNodeWithText("Cambiar sábanas").assertIsDisplayed()
         composeRule.onNodeWithText("Vence en 14 días").assertIsDisplayed()
 
-        // Navigate to Progreso & Ajustes
+        // Navigate to Progreso -> verify "Constancia" & dismissible hint
         composeRule.onNodeWithTag("nav_progreso").performClick()
         composeRule.waitForIdle()
+        if (composeRule.onAllNodesWithTag("dismiss_progreso_hint").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onNodeWithTag("dismiss_progreso_hint").performClick()
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("Constancia").assertIsDisplayed()
         composeRule.onNodeWithTag("heatmap_canvas").assertIsDisplayed()
         composeRule.onNodeWithTag("share_progress_image_button")
             .performScrollTo()
             .assertIsDisplayed()
 
+        // Navigate to Ajustes -> verify Dinámico, Escala de interfaz, Ondas, Elementos archivados, Explorar con datos de prueba
         composeRule.onNodeWithTag("nav_ajustes").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Apariencia y ajustes").assertIsDisplayed()
-        composeRule.onNodeWithTag("color_style_monochrome").assertIsDisplayed()
+        composeRule.onNodeWithText("Dinámico").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("outlines_switch"))
+        composeRule.onNodeWithTag("ui_scale_compact").performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithText("92%").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("greeting_switch"))
+        composeRule.onNodeWithTag("pattern_waves").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_clear_all_button"))
+        composeRule.onNodeWithTag("archived_items_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("demo_mode_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_list").performScrollToIndex(0)
+        composeRule.waitUntil(timeoutMillis = 3_000) {
+            composeRule.onAllNodesWithTag("exit_demo_banner_btn").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("exit_demo_banner_btn").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
     }
 }

@@ -168,4 +168,9 @@ object DateHelper {
         val month = shortMonthNamesEs[monthOfYear(epochDay) - 1]
         return "$day $month"
     }
+
+    fun shortMonthAbbrev(epochDay: Long): String {
+        val raw = shortMonthNamesEs[monthOfYear(epochDay) - 1]
+        return raw.replaceFirstChar { it.uppercaseChar() }
+    }
 }

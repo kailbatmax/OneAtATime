@@ -13,9 +13,12 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.BackgroundPattern
 import com.example.data.preferences.ColorStyle
@@ -27,6 +30,7 @@ data class ExpressiveUiStyle(
     val effectiveBlurEnabled: Boolean = false,
     val backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
     val hapticsEnabled: Boolean = true,
+    val uiScale: Float = 1.0f,
 ) {
     @Composable
     fun cardBorder(): BorderStroke? {
@@ -195,9 +199,19 @@ fun OneAtATimeTheme(
     blurEnabled: Boolean = true,
     backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
     hapticsEnabled: Boolean = true,
+    uiScale: Float = 1.0f,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val baseDensity = LocalDensity.current
+    val clampedScale = uiScale.coerceIn(0.80f, 1.15f)
+    val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, clampedScale) {
+        Density(
+            density = baseDensity.density * clampedScale,
+            fontScale = baseDensity.fontScale,
+        )
+    }
+
     val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
     val isPowerSave = powerManager?.isPowerSaveMode == true
     val effectiveBlur = blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isPowerSave
@@ -223,9 +237,13 @@ fun OneAtATimeTheme(
         effectiveBlurEnabled = effectiveBlur,
         backgroundPattern = backgroundPattern,
         hapticsEnabled = hapticsEnabled,
+        uiScale = clampedScale,
     )
 
-    CompositionLocalProvider(LocalExpressiveStyle provides expressiveStyle) {
+    CompositionLocalProvider(
+        LocalDensity provides scaledDensity,
+        LocalExpressiveStyle provides expressiveStyle,
+    ) {
         MaterialTheme(
             colorScheme = finalScheme,
             typography = Typography,

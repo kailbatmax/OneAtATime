@@ -76,8 +76,9 @@ class HabitCalendarRepository(
         val weekDays = DateHelper.weekEpochDays(todayEpochDay, startsOnSunday)
         val weekSet = weekDays.toSet()
         return calendarsWithCompletionsFlow.map { items ->
-            val prioritized = items.filter { it.calendar.showInWidget }
-                .ifEmpty { items }
+            val active = items.filter { !it.calendar.isArchived }
+            val prioritized = active.filter { it.calendar.showInWidget }
+                .ifEmpty { active }
                 .take(3)
             prioritized.map { item ->
                 val weekCounts = item.completedCounts.filterKeys { it in weekSet }
@@ -101,7 +102,7 @@ class HabitCalendarRepository(
         val weekDays = DateHelper.weekEpochDays(todayEpochDay, startsOnSunday)
         val start = weekDays.first()
         val end = weekDays.last()
-        val calendars = habitDao.getCalendarsOnce()
+        val calendars = habitDao.getCalendarsOnce().filter { !it.isArchived }
         val prioritized = calendars.filter { it.showInWidget }
             .ifEmpty { calendars }
             .take(3)
@@ -145,6 +146,7 @@ class HabitCalendarRepository(
             habitMode = habitMode.name,
             dailyGoalCount = if (habitMode == HabitMode.COUNTER) dailyGoalCount.coerceIn(2, 999) else 1,
             showInWidget = showInWidget,
+            isArchived = false,
             sortOrder = existingCount,
             createdAtEpochDay = DateHelper.todayEpochDay(),
         )
@@ -168,6 +170,11 @@ class HabitCalendarRepository(
                 dailyGoalCount = cleanCount,
             ),
         )
+        onDataChangedForWidget()
+    }
+
+    suspend fun setCalendarArchived(calendar: ActivityCalendarEntity, archived: Boolean) {
+        habitDao.updateCalendar(calendar.copy(isArchived = archived))
         onDataChangedForWidget()
     }
 
@@ -242,6 +249,7 @@ class HabitCalendarRepository(
                     habitMode = cal.habitMode,
                     dailyGoalCount = cal.dailyGoalCount.coerceAtLeast(1),
                     showInWidget = cal.showInWidget,
+                    isArchived = cal.isArchived,
                     sortOrder = cal.sortOrder,
                     createdAtEpochDay = cal.createdAtEpochDay,
                 ),
@@ -279,6 +287,7 @@ class HabitCalendarRepository(
                         reminderWeekdaysMask = c.reminderWeekdaysMask,
                         reminderMessage = c.reminderMessage,
                         snoozeMinutes = c.snoozeMinutes,
+                        isArchived = c.isArchived,
                         sortOrder = c.sortOrder,
                         createdAtEpochDay = c.createdAtEpochDay,
                     )

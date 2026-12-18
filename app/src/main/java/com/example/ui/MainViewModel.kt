@@ -113,7 +113,9 @@ data class MainUiState(
     val isLoading: Boolean = true,
     val isDemoMode: Boolean = false,
     val calendars: List<CalendarItemUi> = emptyList(),
+    val archivedCalendars: List<ActivityCalendarEntity> = emptyList(),
     val cycles: List<CycleItemUi> = emptyList(),
+    val archivedCycles: List<CycleTaskEntity> = emptyList(),
     val calendarsByDay: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val weeklyGoalsMetByWeekStart: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val selectedMonth: YearMonthKey = DateHelper.currentYearMonth(),
@@ -222,7 +224,10 @@ class MainViewModel(
         val currentWeekStart = DateHelper.startOfWeekEpochDay(today, startsOnSunday)
         val currentWeekSet = DateHelper.weekEpochDays(today, startsOnSunday).toSet()
 
-        val calendarUiList = items.map { item ->
+        val activeItemModels = items.filter { !it.calendar.isArchived }
+        val archivedCalendarEntities = items.filter { it.calendar.isArchived }.map { it.calendar }
+
+        val calendarUiList = activeItemModels.map { item ->
             val completedDays = item.completedCounts.entries
                 .filter { (_, c) -> if (item.calendar.isCounterMode) c >= item.calendar.dailyGoalCount else c > 0 }
                 .mapTo(HashSet()) { it.key }
@@ -242,7 +247,10 @@ class MainViewModel(
             )
         }
 
-        val cycleUiList = cycles
+        val activeCycleEntities = cycles.filter { !it.isArchived }
+        val archivedCycleEntities = cycles.filter { it.isArchived }
+
+        val cycleUiList = activeCycleEntities
             .map { buildCycleUi(it, today) }
             .sortedWith(compareBy<CycleItemUi> { it.daysRemaining }.thenBy { it.entity.sortOrder })
 
@@ -265,12 +273,12 @@ class MainViewModel(
         }
 
         val activeFilterId = controls.selectedFilterCalendarId?.takeIf { id ->
-            items.any { it.calendar.id == id }
+            activeItemModels.any { it.calendar.id == id }
         }
         val filteredItems = if (activeFilterId == null) {
-            items
+            activeItemModels
         } else {
-            items.filter { it.calendar.id == activeFilterId }
+            activeItemModels.filter { it.calendar.id == activeFilterId }
         }
 
         val filteredByDay = HashMap<Long, MutableList<ActivityCalendarEntity>>()
@@ -307,8 +315,9 @@ class MainViewModel(
             )
         }
 
-        val oldestWeekStart = currentWeekStart - (11L * 7L)
-        val heatmapWeeks = (0L..11L).map { weekOffset ->
+        // Full annual grid: 52 weeks ending on the current week
+        val oldestWeekStart = currentWeekStart - (51L * 7L)
+        val heatmapWeeks = (0L..51L).map { weekOffset ->
             val weekStart = oldestWeekStart + (weekOffset * 7L)
             val weekGoalCount = filteredWeeklyMetCount[weekStart] ?: 0
             (0L..6L).map { dayOffset ->
@@ -347,7 +356,9 @@ class MainViewModel(
             isLoading = false,
             isDemoMode = controls.isDemoMode,
             calendars = calendarUiList,
+            archivedCalendars = archivedCalendarEntities,
             cycles = cycleUiList,
+            archivedCycles = archivedCycleEntities,
             calendarsByDay = calendarsByDay,
             weeklyGoalsMetByWeekStart = weeklyGoalsMetByWeekStart,
             selectedMonth = controls.selectedMonth,
@@ -566,6 +577,18 @@ class MainViewModel(
         }
     }
 
+    fun setCalendarArchived(calendar: ActivityCalendarEntity, archived: Boolean) {
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.map {
+                if (it.calendar.id == calendar.id) it.copy(calendar = calendar.copy(isArchived = archived)) else it
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.setCalendarArchived(calendar, archived)
+        }
+    }
+
     fun deleteCalendar(calendarId: Long, onDeleted: () -> Unit = {}) {
         if (isDemoModeFlow.value) {
             demoDataFlow.value = demoDataFlow.value.filterNot { it.calendar.id == calendarId }
@@ -726,8 +749,26 @@ class MainViewModel(
         val repo = cycleRepository ?: return
         viewModelScope.launch {
             val restored = repo.restoreCycle(deleted)
-            if (restored.reminderEnabled) {
+            if (restored.reminderEnabled && !restored.isArchived) {
                 onScheduleCycleAlarm(restored)
+            }
+        }
+    }
+
+    fun setCycleArchived(cycle: CycleTaskEntity, archived: Boolean) {
+        if (isDemoModeFlow.value) {
+            demoCyclesFlow.value = demoCyclesFlow.value.map {
+                if (it.id == cycle.id) it.copy(isArchived = archived) else it
+            }
+            return
+        }
+        val repo = cycleRepository ?: return
+        viewModelScope.launch {
+            val updated = repo.setCycleArchived(cycle, archived)
+            if (archived) {
+                onCancelCycleAlarm(updated.id)
+            } else if (updated.reminderEnabled) {
+                onScheduleCycleAlarm(updated)
             }
         }
     }
@@ -811,8 +852,20 @@ class MainViewModel(
         viewModelScope.launch { themePreferences.setWeekStartDay(day) }
     }
 
+    fun setUiScale(scale: Float) {
+        viewModelScope.launch { themePreferences.setUiScale(scale) }
+    }
+
     fun setHasSeenOnboarding(seen: Boolean) {
         viewModelScope.launch { themePreferences.setHasSeenOnboarding(seen) }
+    }
+
+    fun setHasSeenCiclosHint(seen: Boolean) {
+        viewModelScope.launch { themePreferences.setHasSeenCiclosHint(seen) }
+    }
+
+    fun setHasSeenProgresoHint(seen: Boolean) {
+        viewModelScope.launch { themePreferences.setHasSeenProgresoHint(seen) }
     }
 
     class Factory(

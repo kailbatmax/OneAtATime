@@ -27,13 +27,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BorderStyle
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -41,8 +46,10 @@ import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
@@ -51,6 +58,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -73,20 +81,28 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ActivityCalendarEntity
+import com.example.data.local.CycleTaskEntity
 import com.example.data.preferences.BackgroundPattern
 import com.example.data.preferences.ColorStyle
 import com.example.data.preferences.ThemeMode
+import com.example.data.preferences.UiScalePreset
 import com.example.data.preferences.WeekStartDay
 import com.example.ui.MainUiState
+import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.HabitBadge
+import com.example.ui.components.HabitIcons
 import com.example.ui.theme.HabitPalette
 import com.example.ui.theme.LocalExpressiveStyle
+import com.example.util.HapticEngine
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,7 +118,12 @@ fun SettingsScreen(
     onSetShowGreeting: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
     onSetWeekStartDay: (WeekStartDay) -> Unit,
+    onSetUiScale: (Float) -> Unit,
     onToggleWidgetVisibility: (ActivityCalendarEntity, Boolean) -> Unit,
+    onRestoreArchivedCalendar: (ActivityCalendarEntity) -> Unit,
+    onDeleteArchivedCalendar: (ActivityCalendarEntity) -> Unit,
+    onRestoreArchivedCycle: (CycleTaskEntity) -> Unit,
+    onDeleteArchivedCycle: (CycleTaskEntity) -> Unit,
     onShowOnboarding: () -> Unit,
     onEnterDemoMode: () -> Unit,
     onExitDemoMode: () -> Unit,
@@ -114,10 +135,12 @@ fun SettingsScreen(
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
 
     // Double confirmation dialog step: 0 = hidden, 1 = first prompt, 2 = final confirmation
     var clearConfirmStep by remember { mutableIntStateOf(0) }
+    var showArchivedDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -160,18 +183,27 @@ fun SettingsScreen(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("settings_list"),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
+        if (uiState.isDemoMode) {
+            item {
+                DemoModeBanner(onExitDemoMode = onExitDemoMode)
+            }
+        }
+
         item {
             Text(
                 text = "Apariencia y ajustes",
                 style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
             )
         }
 
-        // Section 1: Tema y estilo de color
+        // Section 1: Tema, escala y estilo de color
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(icon = Icons.Rounded.Palette, title = "Tema")
@@ -193,7 +225,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.PhoneAndroid,
                                 label = "Sistema",
                                 selected = uiState.appearance.themeMode == ThemeMode.SYSTEM,
-                                onClick = { onSetThemeMode(ThemeMode.SYSTEM) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetThemeMode(ThemeMode.SYSTEM)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("theme_mode_system"),
@@ -202,7 +237,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.LightMode,
                                 label = "Claro",
                                 selected = uiState.appearance.themeMode == ThemeMode.LIGHT,
-                                onClick = { onSetThemeMode(ThemeMode.LIGHT) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetThemeMode(ThemeMode.LIGHT)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("theme_mode_light"),
@@ -211,7 +249,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.DarkMode,
                                 label = "Oscuro",
                                 selected = uiState.appearance.themeMode == ThemeMode.DARK,
-                                onClick = { onSetThemeMode(ThemeMode.DARK) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetThemeMode(ThemeMode.DARK)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("theme_mode_dark"),
@@ -228,9 +269,12 @@ fun SettingsScreen(
                         ) {
                             ExpressivePillChoice(
                                 icon = Icons.Rounded.AutoAwesome,
-                                label = "Material You",
+                                label = "Dinámico",
                                 selected = uiState.appearance.colorStyle == ColorStyle.MATERIAL_YOU,
-                                onClick = { onSetColorStyle(ColorStyle.MATERIAL_YOU) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetColorStyle(ColorStyle.MATERIAL_YOU)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("color_style_material_you"),
@@ -239,7 +283,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.Contrast,
                                 label = "Mono",
                                 selected = uiState.appearance.colorStyle == ColorStyle.MONOCHROME,
-                                onClick = { onSetColorStyle(ColorStyle.MONOCHROME) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetColorStyle(ColorStyle.MONOCHROME)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("color_style_monochrome"),
@@ -248,7 +295,10 @@ fun SettingsScreen(
                                 icon = Icons.Rounded.Palette,
                                 label = "Acento",
                                 selected = uiState.appearance.colorStyle == ColorStyle.CUSTOM,
-                                onClick = { onSetColorStyle(ColorStyle.CUSTOM) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetColorStyle(ColorStyle.CUSTOM)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("color_style_custom"),
@@ -285,7 +335,10 @@ fun SettingsScreen(
                                                     Modifier
                                                 },
                                             )
-                                            .clickable { onSetCustomAccentIndex(swatch.index) }
+                                            .clickable {
+                                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                                onSetCustomAccentIndex(swatch.index)
+                                            }
                                             .testTag("accent_swatch_${swatch.index}"),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -304,12 +357,88 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
+                        // UI Scale selector (Muy compacta 85%, Compacta 92%, Normal 100%, Grande 110%)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.FormatSize,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Escala de interfaz",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                        Text(
+                                            text = "Ajusta tamaño general y densidad",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                ) {
+                                    Text(
+                                        text = "${(uiState.appearance.uiScale * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+
+                            val scaleRows = UiScalePreset.entries.chunked(2)
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                scaleRows.forEach { rowPresets ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        rowPresets.forEach { preset ->
+                                            val selected = abs(uiState.appearance.uiScale - preset.scale) < 0.02f
+                                            UiScalePill(
+                                                preset = preset,
+                                                selected = selected,
+                                                onClick = {
+                                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                                    onSetUiScale(preset.scale)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("ui_scale_${preset.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
                         ExpressiveSwitchRow(
                             icon = Icons.Rounded.DarkMode,
                             title = "Negro puro",
                             subtitle = "Utiliza fondos realmente negros en pantallas oscuras",
                             checked = uiState.appearance.pureBlack,
-                            onCheckedChange = onSetPureBlack,
+                            onCheckedChange = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSetPureBlack(it)
+                            },
                             testTag = "pure_black_switch",
                         )
                     }
@@ -332,7 +461,10 @@ fun SettingsScreen(
                             title = "Contornos",
                             subtitle = "Dibuja un borde fino alrededor de tarjetas y paneles",
                             checked = uiState.appearance.outlinesEnabled,
-                            onCheckedChange = onSetOutlinesEnabled,
+                            onCheckedChange = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSetOutlinesEnabled(it)
+                            },
                             testTag = "outlines_switch",
                         )
 
@@ -343,7 +475,10 @@ fun SettingsScreen(
                             title = "Desenfoque y transparencias",
                             subtitle = "Aplica translucidez en la barra flotante y encabezados",
                             checked = uiState.appearance.blurEnabled,
-                            onCheckedChange = onSetBlurEnabled,
+                            onCheckedChange = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSetBlurEnabled(it)
+                            },
                             testTag = "blur_switch",
                         )
 
@@ -365,19 +500,33 @@ fun SettingsScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                 )
                             }
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                listOf(
-                                    BackgroundPattern.NONE to "Ninguno",
-                                    BackgroundPattern.DOTS to "Puntitos",
-                                    BackgroundPattern.GRID to "Cuadrícula",
-                                ).forEachIndexed { idx, (pattern, label) ->
-                                    SegmentedButton(
-                                        selected = uiState.appearance.backgroundPattern == pattern,
-                                        onClick = { onSetBackgroundPattern(pattern) },
-                                        shape = SegmentedButtonDefaults.itemShape(index = idx, count = 3),
-                                        modifier = Modifier.testTag("pattern_${pattern.name.lowercase()}"),
+
+                            val patternOptions = listOf(
+                                Triple(BackgroundPattern.NONE, "Ninguno", Icons.Rounded.Block),
+                                Triple(BackgroundPattern.DOTS, "Puntitos", Icons.Rounded.Grain),
+                                Triple(BackgroundPattern.GRID, "Cuadrícula", Icons.Rounded.GridOn),
+                                Triple(BackgroundPattern.WAVES, "Ondas", Icons.Rounded.Waves),
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                patternOptions.chunked(2).forEach { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
-                                        Text(label, maxLines = 1, softWrap = false)
+                                        rowItems.forEach { (pattern, label, icon) ->
+                                            ExpressivePillChoice(
+                                                icon = icon,
+                                                label = label,
+                                                selected = uiState.appearance.backgroundPattern == pattern,
+                                                onClick = {
+                                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                                    onSetBackgroundPattern(pattern)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("pattern_${pattern.name.lowercase()}"),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -390,7 +539,10 @@ fun SettingsScreen(
                             title = "Frases de saludo",
                             subtitle = "Muestra un saludo breve en la pantalla principal",
                             checked = uiState.appearance.showGreeting,
-                            onCheckedChange = onSetShowGreeting,
+                            onCheckedChange = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSetShowGreeting(it)
+                            },
                             testTag = "greeting_switch",
                         )
                     }
@@ -413,7 +565,10 @@ fun SettingsScreen(
                             title = "Respuesta háptica",
                             subtitle = "Vibración sutil al marcar hábitos y contadores",
                             checked = uiState.appearance.hapticsEnabled,
-                            onCheckedChange = onSetHapticsEnabled,
+                            onCheckedChange = {
+                                HapticEngine.click(context, it, view)
+                                onSetHapticsEnabled(it)
+                            },
                             testTag = "haptics_switch",
                         )
 
@@ -427,7 +582,10 @@ fun SettingsScreen(
                             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                                 SegmentedButton(
                                     selected = uiState.appearance.weekStartDay == WeekStartDay.MONDAY,
-                                    onClick = { onSetWeekStartDay(WeekStartDay.MONDAY) },
+                                    onClick = {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        onSetWeekStartDay(WeekStartDay.MONDAY)
+                                    },
                                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                                     modifier = Modifier.testTag("week_start_monday"),
                                 ) {
@@ -435,7 +593,10 @@ fun SettingsScreen(
                                 }
                                 SegmentedButton(
                                     selected = uiState.appearance.weekStartDay == WeekStartDay.SUNDAY,
-                                    onClick = { onSetWeekStartDay(WeekStartDay.SUNDAY) },
+                                    onClick = {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        onSetWeekStartDay(WeekStartDay.SUNDAY)
+                                    },
                                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                                     modifier = Modifier.testTag("week_start_sunday"),
                                 ) {
@@ -515,6 +676,7 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .clickable {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
                                             onToggleWidgetVisibility(item.entity, !item.entity.showInWidget)
                                         }
                                         .padding(vertical = 4.dp),
@@ -536,7 +698,10 @@ fun SettingsScreen(
                                     }
                                     Switch(
                                         checked = item.entity.showInWidget,
-                                        onCheckedChange = { onToggleWidgetVisibility(item.entity, it) },
+                                        onCheckedChange = {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            onToggleWidgetVisibility(item.entity, it)
+                                        },
                                         modifier = Modifier.testTag("widget_switch_${item.entity.id}"),
                                     )
                                 }
@@ -557,6 +722,25 @@ fun SettingsScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val archivedCount = uiState.archivedCalendars.size + uiState.archivedCycles.size
+                        ActionRowItem(
+                            icon = Icons.Rounded.Inventory2,
+                            title = if (archivedCount > 0) {
+                                "Elementos archivados ($archivedCount)"
+                            } else {
+                                "Elementos archivados"
+                            },
+                            subtitle = if (archivedCount > 0) {
+                                "Restaura o elimina hábitos y ciclos ocultos"
+                            } else {
+                                "Aquí aparecerán los hábitos o ciclos que archives"
+                            },
+                            onClick = { showArchivedDialog = true },
+                            testTag = "archived_items_button",
+                        )
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
                         ActionRowItem(
                             icon = Icons.Rounded.Upload,
                             title = "Exportar copia (.json)",
@@ -579,13 +763,14 @@ fun SettingsScreen(
 
                         ActionRowItem(
                             icon = Icons.Rounded.Science,
-                            title = if (uiState.isDemoMode) "Salir del modo demo" else "Modo demo reversible",
+                            title = if (uiState.isDemoMode) "Salir del ejemplo" else "Explorar con datos de prueba",
                             subtitle = if (uiState.isDemoMode) {
                                 "Vuelve a tus datos reales sin perder nada"
                             } else {
-                                "Explora gráficas con ejemplos temporales en memoria"
+                                "Prueba las gráficas con actividades de ejemplo sin tocar tus datos"
                             },
                             onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
                                 if (uiState.isDemoMode) onExitDemoMode() else onEnterDemoMode()
                             },
                             testTag = "demo_mode_button",
@@ -624,6 +809,154 @@ fun SettingsScreen(
         item {
             Spacer(Modifier.height(120.dp))
         }
+    }
+
+    if (showArchivedDialog) {
+        val archivedCals = uiState.archivedCalendars
+        val archivedCycles = uiState.archivedCycles
+        AlertDialog(
+            onDismissRequest = { showArchivedDialog = false },
+            title = { Text("Elementos archivados") },
+            text = {
+                if (archivedCals.isEmpty() && archivedCycles.isEmpty()) {
+                    Text(
+                        text = "No tienes hábitos ni ciclos archivados. Mantén presionada cualquier tarjeta para archivarla sin perder su historial.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        archivedCals.forEach { cal ->
+                            val accent = HabitPalette.swatchFor(cal.colorIndex).color(style.isDark)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    HabitBadge(entity = cal, accent = accent, modifier = Modifier.size(32.dp))
+                                    Column {
+                                        Text(
+                                            text = cal.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "Hábito",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onRestoreArchivedCalendar(cal) },
+                                        modifier = Modifier.testTag("restore_archived_cal_${cal.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Unarchive,
+                                            contentDescription = "Restaurar",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteArchivedCalendar(cal) },
+                                        modifier = Modifier.testTag("delete_archived_cal_${cal.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Eliminar",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        archivedCycles.forEach { cycle ->
+                            val accent = HabitPalette.swatchFor(cycle.colorIndex).color(style.isDark)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        val emoji = cycle.emoji?.takeIf { it.isNotBlank() }
+                                        if (emoji != null) {
+                                            Text(emoji)
+                                        } else {
+                                            Icon(
+                                                imageVector = HabitIcons.iconFor(cycle.iconKey),
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = cycle.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "Ciclo",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { onRestoreArchivedCycle(cycle) },
+                                        modifier = Modifier.testTag("restore_archived_cycle_${cycle.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Unarchive,
+                                            contentDescription = "Restaurar",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onDeleteArchivedCycle(cycle) },
+                                        modifier = Modifier.testTag("delete_archived_cycle_${cycle.id}"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = "Eliminar",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showArchivedDialog = false }) {
+                    Text("Cerrar")
+                }
+            },
+        )
     }
 
     if (clearConfirmStep == 1) {
@@ -674,6 +1007,58 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun UiScalePill(
+    preset: UiScalePreset,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerColor,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = preset.percentLabel,
+                style = MaterialTheme.typography.titleSmall,
+                color = contentColor,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(
+                text = preset.label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

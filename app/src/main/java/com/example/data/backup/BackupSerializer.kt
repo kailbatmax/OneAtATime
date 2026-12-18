@@ -20,6 +20,7 @@ data class BackupCalendar(
     val habitMode: String = "SIMPLE",
     val dailyGoalCount: Int = 1,
     val showInWidget: Boolean = true,
+    val isArchived: Boolean = false,
     val sortOrder: Int = 0,
     val createdAtEpochDay: Long,
 )
@@ -49,6 +50,7 @@ data class BackupCycle(
     val reminderWeekdaysMask: Int = 0,
     val reminderMessage: String = "",
     val snoozeMinutes: Int = 15,
+    val isArchived: Boolean = false,
     val sortOrder: Int = 0,
     val createdAtEpochDay: Long,
 )
@@ -87,6 +89,7 @@ object BackupSerializer {
                     habitMode = it.habitMode,
                     dailyGoalCount = it.dailyGoalCount,
                     showInWidget = it.showInWidget,
+                    isArchived = it.isArchived,
                     sortOrder = it.sortOrder,
                     createdAtEpochDay = it.createdAtEpochDay,
                 )
@@ -116,6 +119,7 @@ object BackupSerializer {
                     reminderWeekdaysMask = it.reminderWeekdaysMask,
                     reminderMessage = it.reminderMessage,
                     snoozeMinutes = it.snoozeMinutes,
+                    isArchived = it.isArchived,
                     sortOrder = it.sortOrder,
                     createdAtEpochDay = it.createdAtEpochDay,
                 )

@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,11 +50,14 @@ import com.example.ui.MainUiState
 import com.example.ui.ProgressRange
 import com.example.ui.components.AccumulatedHeatmapCard
 import com.example.ui.components.ConcentricRingsCard
+import com.example.ui.components.ContextualHintBanner
+import com.example.ui.components.DemoModeBanner
 import com.example.ui.components.StackedBarChartCard
 import com.example.ui.theme.HabitPalette
 import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
+import com.example.util.HapticEngine
 import com.example.util.SummaryImageExporter
 
 @Composable
@@ -58,10 +67,13 @@ fun ProgressScreen(
     onSelectFilterCalendar: (Long?) -> Unit,
     onSelectRange: (ProgressRange) -> Unit,
     onOpenDaySheet: (Long) -> Unit,
+    onDismissHint: () -> Unit,
+    onExitDemoMode: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
+    val view = LocalView.current
     val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
     val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val maxRef = if (uiState.selectedFilterCalendarId == null) {
@@ -78,11 +90,34 @@ fun ProgressScreen(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (uiState.isDemoMode) {
+            item {
+                DemoModeBanner(onExitDemoMode = onExitDemoMode)
+            }
+        }
+
+        if (!uiState.appearance.hasSeenProgresoHint) {
+            item {
+                AnimatedVisibility(
+                    visible = !uiState.appearance.hasSeenProgresoHint,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    ContextualHintBanner(
+                        text = "Consulta tu constancia del año y toca cualquier día para verlo o ajustarlo.",
+                        onDismiss = onDismissHint,
+                        dismissTestTag = "dismiss_progreso_hint",
+                    )
+                }
+            }
+        }
+
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = "Progreso",
                     style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
 
                 if (uiState.calendars.isNotEmpty()) {
@@ -92,7 +127,10 @@ fun ProgressScreen(
                         item {
                             FilterChip(
                                 selected = uiState.selectedFilterCalendarId == null,
-                                onClick = { onSelectFilterCalendar(null) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSelectFilterCalendar(null)
+                                },
                                 label = { Text("Todas", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("filter_chip_all"),
                             )
@@ -101,7 +139,10 @@ fun ProgressScreen(
                             val c = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
                             FilterChip(
                                 selected = uiState.selectedFilterCalendarId == item.entity.id,
-                                onClick = { onSelectFilterCalendar(item.entity.id) },
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSelectFilterCalendar(item.entity.id)
+                                },
                                 leadingIcon = {
                                     Box(
                                         modifier = Modifier
@@ -126,7 +167,7 @@ fun ProgressScreen(
             }
         }
 
-        // Hero Section: Heatmap first
+        // Hero Section: Annual Constancia first
         item {
             AccumulatedHeatmapCard(
                 heatmapWeeks = uiState.progress.heatmapWeeks,
@@ -250,6 +291,7 @@ private fun KpiMiniCard(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
