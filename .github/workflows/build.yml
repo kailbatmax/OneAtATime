@@ -18,6 +18,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Crear archivo .env.example faltante
+        run: touch .env.example
+
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
 
