@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -101,6 +102,8 @@ fun CiclosScreen(
     onDismissHint: () -> Unit,
     onEnterDemoMode: () -> Unit,
     onExitDemoMode: () -> Unit,
+    onMoveCycleUp: (Long) -> Unit = {},
+    onMoveCycleDown: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -131,11 +134,15 @@ fun CiclosScreen(
         }
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useTwoColumns = isExpandedLayout || maxWidth >= 560.dp
+        val canReorder = selectedFilter == CycleFilter.ALL
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         if (uiState.isDemoMode) {
             item {
                 DemoModeBanner(onExitDemoMode = onExitDemoMode)
@@ -244,13 +251,15 @@ fun CiclosScreen(
 
         if (filteredCycles.isEmpty()) {
             item {
+                val emptyFilteredBg = style.cardContainerColor()
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("ciclos_filtered_empty"),
                     shape = RoundedCornerShape(24.dp),
                     colors = CardDefaults.elevatedCardColors(
-                        containerColor = style.cardContainerColor(),
+                        containerColor = emptyFilteredBg,
+                        contentColor = style.cardContentColor(emptyFilteredBg),
                     ),
                     elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
                 ) {
@@ -295,20 +304,23 @@ fun CiclosScreen(
                     }
                 }
             }
-        } else if (isExpandedLayout) {
-            val pairs = filteredCycles.chunked(2)
+        } else if (useTwoColumns) {
+            val pairs = filteredCycles.withIndex().toList().chunked(2)
+            val total = filteredCycles.size
             items(pairs) { rowItems ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    rowItems.forEach { item ->
+                    rowItems.forEach { (idx, item) ->
                         CycleTaskCard(
                             item = item,
                             onCompleteClick = { onCompleteCycleToday(item.entity.id) },
                             onEditClick = { onEditCycleClick(item.entity) },
                             onArchiveClick = { onArchiveCycleClick(item.entity) },
                             onDeleteClick = { onDeleteCycleClick(item.entity) },
+                            onMoveUpClick = if (canReorder && idx > 0) ({ onMoveCycleUp(item.entity.id) }) else null,
+                            onMoveDownClick = if (canReorder && idx < total - 1) ({ onMoveCycleDown(item.entity.id) }) else null,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -316,19 +328,23 @@ fun CiclosScreen(
                 }
             }
         } else {
-            items(filteredCycles, key = { it.entity.id }) { item ->
+            val total = filteredCycles.size
+            items(filteredCycles.withIndex().toList(), key = { it.value.entity.id }) { (idx, item) ->
                 CycleTaskCard(
                     item = item,
                     onCompleteClick = { onCompleteCycleToday(item.entity.id) },
                     onEditClick = { onEditCycleClick(item.entity) },
                     onArchiveClick = { onArchiveCycleClick(item.entity) },
                     onDeleteClick = { onDeleteCycleClick(item.entity) },
+                    onMoveUpClick = if (canReorder && idx > 0) ({ onMoveCycleUp(item.entity.id) }) else null,
+                    onMoveDownClick = if (canReorder && idx < total - 1) ({ onMoveCycleDown(item.entity.id) }) else null,
                 )
             }
         }
 
         item {
             Spacer(Modifier.height(140.dp))
+        }
         }
     }
 }
@@ -351,6 +367,8 @@ private fun CycleTaskCard(
     onArchiveClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onMoveUpClick: (() -> Unit)? = null,
+    onMoveDownClick: (() -> Unit)? = null,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
@@ -368,13 +386,15 @@ private fun CycleTaskCard(
     )
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
+    val cycleCardBg = style.cardContainerColor()
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("cycle_card_${item.entity.id}"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = cycleCardBg,
+            contentColor = style.cardContentColor(cycleCardBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -570,6 +590,8 @@ private fun CycleTaskCard(
                 onArchive = onArchiveClick,
                 onDelete = onDeleteClick,
                 tagPrefix = "cycle_${item.entity.id}",
+                onMoveUp = onMoveUpClick,
+                onMoveDown = onMoveDownClick,
             )
         }
     }
@@ -608,13 +630,15 @@ private fun EmptyCiclosView(
                 .fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
+            val emptyCycleBg = style.cardContainerColor()
             ElevatedCard(
                 modifier = Modifier
                     .widthIn(max = 420.dp)
                     .verticalScroll(rememberScrollState()),
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.elevatedCardColors(
-                    containerColor = style.cardContainerColor(),
+                    containerColor = emptyCycleBg,
+                    contentColor = style.cardContentColor(emptyCycleBg),
                 ),
                 elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
             ) {

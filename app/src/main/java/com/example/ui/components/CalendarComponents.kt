@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,8 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -89,9 +92,12 @@ fun DemoModeBanner(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val bannerBg = style.cardContainerColor(MaterialTheme.colorScheme.tertiaryContainer)
+    val bannerFg = style.cardContentColor(bannerBg)
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = style.cardContainerColor(MaterialTheme.colorScheme.tertiaryContainer),
+        color = bannerBg,
+        contentColor = bannerFg,
         border = style.cardBorder(),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -145,9 +151,12 @@ fun ContextualHintBanner(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val hintBg = style.cardContainerColor(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+    val hintFg = style.cardContentColor(hintBg)
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = style.cardContainerColor(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+        color = hintBg,
+        contentColor = hintFg,
         border = style.cardBorder(),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -201,6 +210,8 @@ fun ItemContextMenu(
     onArchive: () -> Unit,
     onDelete: () -> Unit,
     tagPrefix: String,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -208,6 +219,28 @@ fun ItemContextMenu(
         shape = RoundedCornerShape(18.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
+        if (onMoveUp != null) {
+            DropdownMenuItem(
+                text = { Text("Subir") },
+                leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onMoveUp()
+                },
+                modifier = Modifier.testTag("${tagPrefix}_menu_move_up"),
+            )
+        }
+        if (onMoveDown != null) {
+            DropdownMenuItem(
+                text = { Text("Bajar") },
+                leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    onMoveDown()
+                },
+                modifier = Modifier.testTag("${tagPrefix}_menu_move_down"),
+            )
+        }
         DropdownMenuItem(
             text = { Text("Editar") },
             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
@@ -542,6 +575,8 @@ fun HabitHeatmapCard(
     onArchiveClick: (ActivityCalendarEntity) -> Unit,
     onDeleteClick: (ActivityCalendarEntity) -> Unit,
     modifier: Modifier = Modifier,
+    onMoveUpClick: (() -> Unit)? = null,
+    onMoveDownClick: (() -> Unit)? = null,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
@@ -549,8 +584,6 @@ fun HabitHeatmapCard(
     val accent = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
     val emptyCellColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val currentWeekStart = DateHelper.startOfWeekEpochDay(todayEpochDay, startsOnSunday)
-    val weeksToShow = 12
-    val startWeek = currentWeekStart - ((weeksToShow - 1) * 7L)
     var showMenu by remember { mutableStateOf(false) }
 
     fun handlePrimaryTap() {
@@ -572,13 +605,15 @@ fun HabitHeatmapCard(
         }
     }
 
+    val heatCardBg = style.cardContainerColor()
     ElevatedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag("habit_card_${item.entity.id}"),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = heatCardBg,
+            contentColor = style.cardContentColor(heatCardBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -604,40 +639,48 @@ fun HabitHeatmapCard(
                     onAdjustTodayCounter = onAdjustTodayCounter,
                 )
 
-                // Horizontal mini heatmap grid (12 weeks x 7 days)
-                Canvas(
+                // Edge-to-edge adaptive heatmap grid filling 100% of card width
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(82.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(84.dp)
+                        .clip(RoundedCornerShape(10.dp))
                         .clickable { onOpenDaySheet(todayEpochDay) }
                         .testTag("habit_heatmap_${item.entity.id}"),
                 ) {
-                    val gap = 3.dp.toPx()
-                    val cellW = ((size.width - gap * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
-                    val cellH = ((size.height - gap * 6) / 7f).coerceAtLeast(4f)
-                    val cellSize = min(cellW, cellH)
-                    val totalGridW = cellSize * weeksToShow + gap * (weeksToShow - 1)
-                    val startX = (size.width - totalGridW) / 2f
+                    val gapDp = 3.dp
+                    val heightDp = maxHeight
+                    val cellHeightDp = ((heightDp - gapDp * 6) / 7f).coerceAtLeast(8.dp)
+                    val weeksToShow = (((maxWidth + gapDp) / (cellHeightDp + gapDp)).toInt())
+                        .coerceIn(10, 32)
+                    val startWeek = currentWeekStart - ((weeksToShow - 1) * 7L)
 
-                    for (w in 0 until weeksToShow) {
-                        val weekStart = startWeek + (w * 7L)
-                        for (d in 0 until 7) {
-                            val epochDay = weekStart + d
-                            val x = startX + w * (cellSize + gap)
-                            val y = d * (cellSize + gap)
-                            val ratio = item.ratioOn(epochDay)
-                            val fill = when {
-                                epochDay > todayEpochDay -> emptyCellColor.copy(alpha = 0.35f)
-                                ratio <= 0f -> emptyCellColor
-                                else -> accent.copy(alpha = 0.25f + ratio * 0.75f)
+                    Canvas(modifier = Modifier.fillMaxWidth().height(heightDp)) {
+                        val gap = gapDp.toPx()
+                        val cellW = ((size.width - gap * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
+                        val cellH = ((size.height - gap * 6) / 7f).coerceAtLeast(4f)
+                        val totalGridH = cellH * 7f + gap * 6f
+                        val startY = ((size.height - totalGridH) / 2f).coerceAtLeast(0f)
+
+                        for (w in 0 until weeksToShow) {
+                            val weekStart = startWeek + (w * 7L)
+                            for (d in 0 until 7) {
+                                val epochDay = weekStart + d
+                                val x = w * (cellW + gap)
+                                val y = startY + d * (cellH + gap)
+                                val ratio = item.ratioOn(epochDay)
+                                val fill = when {
+                                    epochDay > todayEpochDay -> emptyCellColor.copy(alpha = 0.35f)
+                                    ratio <= 0f -> emptyCellColor
+                                    else -> accent.copy(alpha = 0.25f + ratio * 0.75f)
+                                }
+                                drawRoundRect(
+                                    color = fill,
+                                    topLeft = Offset(x, y),
+                                    size = Size(cellW, cellH),
+                                    cornerRadius = CornerRadius(min(cellW, cellH) * 0.28f),
+                                )
                             }
-                            drawRoundRect(
-                                color = fill,
-                                topLeft = Offset(x, y),
-                                size = Size(cellSize, cellSize),
-                                cornerRadius = CornerRadius(3.dp.toPx()),
-                            )
                         }
                     }
                 }
@@ -650,6 +693,8 @@ fun HabitHeatmapCard(
                 onArchive = { onArchiveClick(item.entity) },
                 onDelete = { onDeleteClick(item.entity) },
                 tagPrefix = "habit_${item.entity.id}",
+                onMoveUp = onMoveUpClick,
+                onMoveDown = onMoveDownClick,
             )
         }
     }
@@ -667,6 +712,9 @@ fun HabitWeeklyStripCard(
     onArchiveClick: (ActivityCalendarEntity) -> Unit,
     onDeleteClick: (ActivityCalendarEntity) -> Unit,
     modifier: Modifier = Modifier,
+    notedDays: Set<Long> = emptySet(),
+    onMoveUpClick: (() -> Unit)? = null,
+    onMoveDownClick: (() -> Unit)? = null,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
@@ -676,11 +724,13 @@ fun HabitWeeklyStripCard(
     val initials = DateHelper.weekdayInitials(startsOnSunday)
     var showMenu by remember { mutableStateOf(false) }
 
+    val stripCardBg = style.cardContainerColor()
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = stripCardBg,
+            contentColor = style.cardContentColor(stripCardBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -782,6 +832,16 @@ fun HabitWeeklyStripCard(
                                     maxLines = 1,
                                     softWrap = false,
                                 )
+                                if (day in notedDays) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .padding(bottom = 3.dp)
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(if (completed) Color.White else accent),
+                                    )
+                                }
                             }
                         }
                     }
@@ -795,6 +855,8 @@ fun HabitWeeklyStripCard(
                 onArchive = { onArchiveClick(item.entity) },
                 onDelete = { onDeleteClick(item.entity) },
                 tagPrefix = "habit_${item.entity.id}",
+                onMoveUp = onMoveUpClick,
+                onMoveDown = onMoveDownClick,
             )
         }
     }
@@ -813,6 +875,9 @@ fun IndividualActivityCalendarCard(
     onArchiveClick: (ActivityCalendarEntity) -> Unit,
     onDeleteClick: (ActivityCalendarEntity) -> Unit,
     modifier: Modifier = Modifier,
+    notedDays: Set<Long> = emptySet(),
+    onMoveUpClick: (() -> Unit)? = null,
+    onMoveDownClick: (() -> Unit)? = null,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
@@ -823,11 +888,13 @@ fun IndividualActivityCalendarCard(
     val initials = DateHelper.weekdayInitials(startsOnSunday)
     var showMenu by remember { mutableStateOf(false) }
 
+    val monthCardBg = style.cardContainerColor()
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = monthCardBg,
+            contentColor = style.cardContentColor(monthCardBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -953,6 +1020,16 @@ fun IndividualActivityCalendarCard(
                                                 maxLines = 1,
                                                 softWrap = false,
                                             )
+                                            if (epochDay in notedDays) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomCenter)
+                                                        .padding(bottom = 3.dp)
+                                                        .size(4.dp)
+                                                        .clip(CircleShape)
+                                                        .background(if (completed) Color.White else accent),
+                                                )
+                                            }
                                         }
                                     } else {
                                         Spacer(
@@ -975,6 +1052,8 @@ fun IndividualActivityCalendarCard(
                 onArchive = { onArchiveClick(item.entity) },
                 onDelete = { onDeleteClick(item.entity) },
                 tagPrefix = "habit_${item.entity.id}",
+                onMoveUp = onMoveUpClick,
+                onMoveDown = onMoveDownClick,
             )
         }
     }

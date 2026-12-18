@@ -118,4 +118,22 @@ interface HabitDao {
             toggleCompletion(calendarId, epochDay)
         }
     }
+
+    @Query("SELECT * FROM daily_notes ORDER BY epochDay DESC")
+    fun observeAllDailyNotes(): Flow<List<DailyNoteEntity>>
+
+    @Query("SELECT * FROM daily_notes ORDER BY epochDay DESC")
+    suspend fun getAllDailyNotesOnce(): List<DailyNoteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyNote(dailyNote: DailyNoteEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDailyNotes(notes: List<DailyNoteEntity>)
+
+    @Query("DELETE FROM daily_notes WHERE epochDay = :epochDay")
+    suspend fun deleteDailyNote(epochDay: Long)
+
+    @Query("DELETE FROM daily_notes")
+    suspend fun deleteAllDailyNotes()
 }

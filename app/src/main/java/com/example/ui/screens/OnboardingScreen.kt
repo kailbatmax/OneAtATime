@@ -139,10 +139,12 @@ fun OnboardingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    val cardBg = style.cardContainerColor()
                     ElevatedCard(
                         shape = RoundedCornerShape(32.dp),
                         colors = CardDefaults.elevatedCardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            containerColor = cardBg,
+                            contentColor = style.cardContentColor(cardBg),
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

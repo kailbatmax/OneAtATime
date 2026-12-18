@@ -28,6 +28,7 @@ import com.example.data.preferences.ColorStyle
 data class ExpressiveUiStyle(
     val isDark: Boolean = false,
     val pureBlack: Boolean = false,
+    val pureWhiteGlass: Boolean = false,
     val outlinesEnabled: Boolean = false,
     val effectiveBlurEnabled: Boolean = false,
     val backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
@@ -39,6 +40,9 @@ data class ExpressiveUiStyle(
     @Composable
     fun cardContainerColor(base: Color = MaterialTheme.colorScheme.surfaceContainerLow): Color {
         val clamped = surfaceOpacity.coerceIn(0.30f, 1.0f)
+        if (!isDark && pureWhiteGlass && cardSkin != CardSkin.NEON_AMOLED) {
+            return Color(0xFFF6F8FA).copy(alpha = (clamped * 0.78f).coerceIn(0.32f, 0.86f))
+        }
         return when (cardSkin) {
             CardSkin.CLASSIC -> base.copy(alpha = clamped)
             CardSkin.GLASS -> {
@@ -72,6 +76,10 @@ data class ExpressiveUiStyle(
     fun floatingBarContainerColor(): Color {
         val clamped = surfaceOpacity.coerceIn(0.30f, 1.0f)
         val blurFactor = if (effectiveBlurEnabled) 0.88f else 1.0f
+        if (!isDark && pureWhiteGlass) {
+            val targetAlpha = (clamped * blurFactor * 0.86f).coerceIn(0.45f, 0.94f)
+            return Color(0xFFFFFFFF).copy(alpha = targetAlpha)
+        }
         val skinFactor = when (cardSkin) {
             CardSkin.CLASSIC -> 1.0f
             CardSkin.GLASS -> 0.76f
@@ -86,12 +94,40 @@ data class ExpressiveUiStyle(
         }
     }
 
+    @Composable
+    fun cardContentColor(containerColor: Color = cardContainerColor()): Color {
+        val bg = MaterialTheme.colorScheme.background
+        val a = containerColor.alpha
+        val r = containerColor.red * a + bg.red * (1f - a)
+        val g = containerColor.green * a + bg.green * (1f - a)
+        val b = containerColor.blue * a + bg.blue * (1f - a)
+        val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        return if (lum < 0.45f) {
+            if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F4F5)
+        } else {
+            if (!isDark) MaterialTheme.colorScheme.onSurface else Color(0xFF141816)
+        }
+    }
+
+    @Composable
+    fun cardSecondaryContentColor(containerColor: Color = cardContainerColor()): Color {
+        return cardContentColor(containerColor).copy(alpha = 0.72f)
+    }
+
     fun cardElevation(): Dp {
-        return if (pureBlack || surfaceOpacity < 0.96f || cardSkin != CardSkin.CLASSIC) 0.dp else 1.dp
+        return if (pureBlack || pureWhiteGlass || surfaceOpacity < 0.96f || cardSkin != CardSkin.CLASSIC) 0.dp else 1.dp
     }
 
     @Composable
     fun cardBorder(): BorderStroke? {
+        if (!isDark && pureWhiteGlass && cardSkin != CardSkin.NEON_AMOLED) {
+            return BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(
+                    alpha = if (outlinesEnabled) 0.72f else 0.48f,
+                ),
+            )
+        }
         return when (cardSkin) {
             CardSkin.NEON_AMOLED -> BorderStroke(
                 width = 1.35.dp,
@@ -265,12 +301,24 @@ private fun ColorScheme.withPureBlack(): ColorScheme = copy(
     outlineVariant = PureBlackOutline,
 )
 
+private fun ColorScheme.withPureWhiteGlass(): ColorScheme = copy(
+    background = Color.White,
+    surface = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF6F8FA),
+    surfaceContainer = Color(0xFFF0F3F7),
+    surfaceContainerHigh = Color(0xFFE9EEF4),
+    surfaceContainerHighest = Color(0xFFDFE6EE),
+    outlineVariant = Color(0xFFD0D9E3),
+)
+
 @Composable
 fun OneAtATimeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     colorStyle: ColorStyle = ColorStyle.MATERIAL_YOU,
     customAccentIndex: Int = 0,
     pureBlack: Boolean = false,
+    pureWhiteGlass: Boolean = false,
     outlinesEnabled: Boolean = false,
     blurEnabled: Boolean = true,
     backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
@@ -308,11 +356,17 @@ fun OneAtATimeTheme(
     }
 
     val effectivePureBlack = darkTheme && (pureBlack || cardSkin == CardSkin.NEON_AMOLED)
-    val finalScheme = if (effectivePureBlack) baseScheme.withPureBlack() else baseScheme
+    val effectivePureWhiteGlass = !darkTheme && pureWhiteGlass
+    val finalScheme = when {
+        effectivePureBlack -> baseScheme.withPureBlack()
+        effectivePureWhiteGlass -> baseScheme.withPureWhiteGlass()
+        else -> baseScheme
+    }
 
     val expressiveStyle = ExpressiveUiStyle(
         isDark = darkTheme,
         pureBlack = effectivePureBlack,
+        pureWhiteGlass = effectivePureWhiteGlass,
         outlinesEnabled = outlinesEnabled,
         effectiveBlurEnabled = effectiveBlur,
         backgroundPattern = backgroundPattern,

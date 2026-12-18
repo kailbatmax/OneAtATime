@@ -1,7 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -93,6 +98,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.CycleTaskEntity
+import com.example.data.preferences.AppLauncherIcon
 import com.example.data.preferences.BackgroundPattern
 import com.example.data.preferences.CardSkin
 import com.example.data.preferences.ColorStyle
@@ -118,15 +124,18 @@ fun SettingsScreen(
     onSetColorStyle: (ColorStyle) -> Unit,
     onSetCustomAccentIndex: (Int) -> Unit,
     onSetPureBlack: (Boolean) -> Unit,
+    onSetPureWhiteGlass: (Boolean) -> Unit = {},
     onSetOutlinesEnabled: (Boolean) -> Unit,
     onSetBlurEnabled: (Boolean) -> Unit,
     onSetBackgroundPattern: (BackgroundPattern) -> Unit,
     onSetShowGreeting: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
+    onSetWeeklySummaryEnabled: (Boolean) -> Unit = {},
     onSetWeekStartDay: (WeekStartDay) -> Unit,
     onSetUiScale: (Float) -> Unit,
     onSetCardSkin: (CardSkin) -> Unit,
     onSetSurfaceOpacity: (Float) -> Unit,
+    onSetAppLauncherIcon: (AppLauncherIcon) -> Unit = {},
     onToggleWidgetVisibility: (ActivityCalendarEntity, Boolean) -> Unit,
     onRestoreArchivedCalendar: (ActivityCalendarEntity) -> Unit,
     onDeleteArchivedCalendar: (ActivityCalendarEntity) -> Unit,
@@ -149,6 +158,18 @@ fun SettingsScreen(
     // Double confirmation dialog step: 0 = hidden, 1 = first prompt, 2 = final confirmation
     var clearConfirmStep by remember { mutableIntStateOf(0) }
     var showArchivedDialog by remember { mutableStateOf(false) }
+
+    val weeklyNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            onSetWeeklySummaryEnabled(true)
+            onShowMessage("Resumen semanal activado")
+        } else {
+            onSetWeeklySummaryEnabled(false)
+            onShowMessage("Activa notificaciones para recibir el resumen")
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json"),
@@ -438,17 +459,69 @@ fun SettingsScreen(
 
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                        ExpressiveSwitchRow(
-                            icon = Icons.Rounded.DarkMode,
-                            title = "Negro puro",
-                            subtitle = "Utiliza fondos realmente negros en pantallas oscuras",
-                            checked = uiState.appearance.pureBlack,
-                            onCheckedChange = {
-                                HapticEngine.click(context, style.hapticsEnabled, view)
-                                onSetPureBlack(it)
-                            },
-                            testTag = "pure_black_switch",
-                        )
+                        if (style.isDark) {
+                            ExpressiveSwitchRow(
+                                icon = Icons.Rounded.DarkMode,
+                                title = "Negro puro (AMOLED)",
+                                subtitle = "Utiliza fondos realmente negros en modo oscuro",
+                                checked = uiState.appearance.pureBlack,
+                                onCheckedChange = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetPureBlack(it)
+                                },
+                                testTag = "pure_black_switch",
+                            )
+                        } else {
+                            ExpressiveSwitchRow(
+                                icon = Icons.Rounded.LightMode,
+                                title = "Blanco puro / Cristal luminoso",
+                                subtitle = "Fondo blanco puro con tarjetas translúcidas y bordes suaves",
+                                checked = uiState.appearance.pureWhiteGlass,
+                                onCheckedChange = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetPureWhiteGlass(it)
+                                },
+                                testTag = "pure_white_glass_switch",
+                            )
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                        // App Launcher Icon Selector (4 variants)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column {
+                                Text(
+                                    text = "Ícono de la aplicación",
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                Text(
+                                    text = "Cambia el ícono en tu pantalla de inicio",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AppLauncherIcon.entries.forEach { variant ->
+                                    val selected = uiState.appearance.appLauncherIcon == variant
+                                    LauncherIconPreviewOption(
+                                        variant = variant,
+                                        selected = selected,
+                                        onClick = {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            onSetAppLauncherIcon(variant)
+                                            onShowMessage("Ícono cambiado a ${variant.label}")
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("app_icon_${variant.name.lowercase()}"),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -803,6 +876,44 @@ fun SettingsScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Section 3b: Notificaciones
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionHeader(icon = Icons.Rounded.NotificationsActive, title = "Notificaciones")
+
+                ExpressiveCard {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ExpressiveSwitchRow(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = "Resumen semanal inteligente",
+                            subtitle = "Recibe cada domingo un balance breve y motivador de tu semana",
+                            checked = uiState.appearance.weeklySummaryEnabled,
+                            onCheckedChange = { enabled ->
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        onSetWeeklySummaryEnabled(true)
+                                    } else {
+                                        weeklyNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                } else {
+                                    onSetWeeklySummaryEnabled(enabled)
+                                }
+                            },
+                            testTag = "weekly_summary_switch",
+                        )
                     }
                 }
             }
@@ -1172,6 +1283,104 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun LauncherIconPreviewOption(
+    variant: AppLauncherIcon,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = when (variant) {
+        AppLauncherIcon.CLASSIC -> Color(0xFF0E1D24)
+        AppLauncherIcon.AMOLED -> Color(0xFF000000)
+        AppLauncherIcon.NEON -> Color(0xFF0D041E)
+        AppLauncherIcon.MONOCHROME -> Color(0xFF141416)
+    }
+    val tileColor = when (variant) {
+        AppLauncherIcon.CLASSIC -> Color(0xFF2D7A68)
+        AppLauncherIcon.AMOLED -> Color(0xFF1A4537)
+        AppLauncherIcon.NEON -> Color(0xFF9B5DE5)
+        AppLauncherIcon.MONOCHROME -> Color(0xFF52525B)
+    }
+    val heroColor = when (variant) {
+        AppLauncherIcon.CLASSIC -> Color(0xFF34D399)
+        AppLauncherIcon.AMOLED -> Color(0xFF34D399)
+        AppLauncherIcon.NEON -> Color(0xFF00F5D4)
+        AppLauncherIcon.MONOCHROME -> Color(0xFFFAFAFA)
+    }
+
+    val containerBg = if (selected) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentFg = if (selected) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = containerBg,
+        contentColor = contentFg,
+        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { onClick() },
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(bgColor)
+                    .border(
+                        width = 1.dp,
+                        color = heroColor.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(11.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (r in 0..2) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            for (c in 0..2) {
+                                val isCenter = r == 1 && c == 1
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(if (isCenter) heroColor else tileColor),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = when (variant) {
+                    AppLauncherIcon.AMOLED -> "AMOLED"
+                    AppLauncherIcon.MONOCHROME -> "Mono"
+                    else -> variant.label
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = contentFg,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 private fun UiScalePill(
     preset: UiScalePreset,
     selected: Boolean,
@@ -1253,11 +1462,13 @@ private fun ExpressiveCard(
     content: @Composable () -> Unit,
 ) {
     val style = LocalExpressiveStyle.current
+    val cardBg = style.cardContainerColor()
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = cardBg,
+            contentColor = style.cardContentColor(cardBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {

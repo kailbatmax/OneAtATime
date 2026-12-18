@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,14 +22,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TaskAlt
@@ -39,11 +44,13 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +99,10 @@ fun HoyScreen(
     onDeleteCalendarClick: (ActivityCalendarEntity) -> Unit,
     onEnterDemoMode: () -> Unit,
     onExitDemoMode: () -> Unit,
+    onSaveDailyNote: (epochDay: Long, note: String) -> Unit = { _, _ -> },
+    onMoveCalendarUp: (Long) -> Unit = {},
+    onMoveCalendarDown: (Long) -> Unit = {},
+    openTodayNoteRequestId: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -120,11 +131,26 @@ fun HoyScreen(
         return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(openTodayNoteRequestId) {
+        if (openTodayNoteRequestId > 0) {
+            val lastNoteIdx = (listState.layoutInfo.totalItemsCount - 2).coerceAtLeast(0)
+            listState.animateScrollToItem(lastNoteIdx)
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useTwoColumns = isExpandedLayout || maxWidth >= 560.dp
+        val count = uiState.calendars.size
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("hoy_list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         if (uiState.isDemoMode) {
             item {
                 DemoModeBanner(onExitDemoMode = onExitDemoMode)
@@ -319,14 +345,14 @@ fun HoyScreen(
 
         when (uiState.hoyViewMode) {
             HoyViewMode.HEATMAP -> {
-                if (isExpandedLayout) {
-                    val pairs = uiState.calendars.chunked(2)
+                if (useTwoColumns) {
+                    val pairs = uiState.calendars.withIndex().toList().chunked(2)
                     items(pairs) { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            rowItems.forEach { item ->
+                            rowItems.forEach { (idx, item) ->
                                 HabitHeatmapCard(
                                     item = item,
                                     todayEpochDay = uiState.todayEpochDay,
@@ -337,6 +363,8 @@ fun HoyScreen(
                                     onEditClick = onEditCalendarClick,
                                     onArchiveClick = onArchiveCalendarClick,
                                     onDeleteClick = onDeleteCalendarClick,
+                                    onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                                    onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -344,7 +372,7 @@ fun HoyScreen(
                         }
                     }
                 } else {
-                    items(uiState.calendars, key = { it.entity.id }) { item ->
+                    items(uiState.calendars.withIndex().toList(), key = { it.value.entity.id }) { (idx, item) ->
                         HabitHeatmapCard(
                             item = item,
                             todayEpochDay = uiState.todayEpochDay,
@@ -355,35 +383,68 @@ fun HoyScreen(
                             onEditClick = onEditCalendarClick,
                             onArchiveClick = onArchiveCalendarClick,
                             onDeleteClick = onDeleteCalendarClick,
+                            onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                            onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                         )
                     }
                 }
             }
 
             HoyViewMode.WEEKLY -> {
-                items(uiState.calendars, key = { it.entity.id }) { item ->
-                    HabitWeeklyStripCard(
-                        item = item,
-                        todayEpochDay = uiState.todayEpochDay,
-                        startsOnSunday = startsOnSunday,
-                        onToggleDay = { day -> onToggleDay(item.entity.id, day) },
-                        onAdjustCounter = { day, d -> onAdjustCounter(item.entity.id, day, d) },
-                        onEditClick = onEditCalendarClick,
-                        onArchiveClick = onArchiveCalendarClick,
-                        onDeleteClick = onDeleteCalendarClick,
-                    )
-                }
-            }
-
-            HoyViewMode.MONTHLY -> {
-                if (isExpandedLayout) {
-                    val pairs = uiState.calendars.chunked(2)
+                if (useTwoColumns) {
+                    val pairs = uiState.calendars.withIndex().toList().chunked(2)
                     items(pairs) { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            rowItems.forEach { item ->
+                            rowItems.forEach { (idx, item) ->
+                                HabitWeeklyStripCard(
+                                    item = item,
+                                    todayEpochDay = uiState.todayEpochDay,
+                                    startsOnSunday = startsOnSunday,
+                                    onToggleDay = { day -> onToggleDay(item.entity.id, day) },
+                                    onAdjustCounter = { day, d -> onAdjustCounter(item.entity.id, day, d) },
+                                    onEditClick = onEditCalendarClick,
+                                    onArchiveClick = onArchiveCalendarClick,
+                                    onDeleteClick = onDeleteCalendarClick,
+                                    notedDays = uiState.dailyNotes.keys,
+                                    onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                                    onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                } else {
+                    items(uiState.calendars.withIndex().toList(), key = { it.value.entity.id }) { (idx, item) ->
+                        HabitWeeklyStripCard(
+                            item = item,
+                            todayEpochDay = uiState.todayEpochDay,
+                            startsOnSunday = startsOnSunday,
+                            onToggleDay = { day -> onToggleDay(item.entity.id, day) },
+                            onAdjustCounter = { day, d -> onAdjustCounter(item.entity.id, day, d) },
+                            onEditClick = onEditCalendarClick,
+                            onArchiveClick = onArchiveCalendarClick,
+                            onDeleteClick = onDeleteCalendarClick,
+                            notedDays = uiState.dailyNotes.keys,
+                            onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                            onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                        )
+                    }
+                }
+            }
+
+            HoyViewMode.MONTHLY -> {
+                if (useTwoColumns) {
+                    val pairs = uiState.calendars.withIndex().toList().chunked(2)
+                    items(pairs) { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            rowItems.forEach { (idx, item) ->
                                 IndividualActivityCalendarCard(
                                     item = item,
                                     selectedMonth = uiState.selectedMonth,
@@ -394,6 +455,9 @@ fun HoyScreen(
                                     onEditClick = onEditCalendarClick,
                                     onArchiveClick = onArchiveCalendarClick,
                                     onDeleteClick = onDeleteCalendarClick,
+                                    notedDays = uiState.dailyNotes.keys,
+                                    onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                                    onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -401,7 +465,7 @@ fun HoyScreen(
                         }
                     }
                 } else {
-                    items(uiState.calendars, key = { it.entity.id }) { item ->
+                    items(uiState.calendars.withIndex().toList(), key = { it.value.entity.id }) { (idx, item) ->
                         IndividualActivityCalendarCard(
                             item = item,
                             selectedMonth = uiState.selectedMonth,
@@ -412,15 +476,170 @@ fun HoyScreen(
                             onEditClick = onEditCalendarClick,
                             onArchiveClick = onArchiveCalendarClick,
                             onDeleteClick = onDeleteCalendarClick,
+                            notedDays = uiState.dailyNotes.keys,
+                            onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
+                            onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                         )
                     }
                 }
             }
         }
 
+        // Compact Daily Reflection Note card
+        item {
+            DailyNoteCard(
+                savedNote = uiState.dailyNotes[uiState.todayEpochDay].orEmpty(),
+                onSaveNote = { text -> onSaveDailyNote(uiState.todayEpochDay, text) },
+                expandRequestId = openTodayNoteRequestId,
+            )
+        }
+
         // Extra bottom padding so floating pill nav + FAB never obscure last card
         item {
             Spacer(Modifier.height(140.dp))
+        }
+        }
+    }
+}
+
+@Composable
+private fun DailyNoteCard(
+    savedNote: String,
+    onSaveNote: (String) -> Unit,
+    expandRequestId: Int = 0,
+    modifier: Modifier = Modifier,
+) {
+    val style = LocalExpressiveStyle.current
+    val context = LocalContext.current
+    val view = LocalView.current
+    var expanded by remember { mutableStateOf(false) }
+    var draft by remember(savedNote) { mutableStateOf(savedNote) }
+
+    LaunchedEffect(expandRequestId) {
+        if (expandRequestId > 0) {
+            expanded = true
+        }
+    }
+
+    val cardBg = style.cardContainerColor()
+    val cardFg = style.cardContentColor(cardBg)
+    val secondaryFg = style.cardSecondaryContentColor(cardBg)
+
+    ElevatedCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("daily_note_card"),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = cardBg,
+            contentColor = cardFg,
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
+    ) {
+        val border = style.cardBorder()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(22.dp)) else Modifier)
+                .clickable {
+                    HapticEngine.click(context, style.hapticsEnabled, view)
+                    expanded = !expanded
+                }
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Nota del día",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cardFg,
+                        )
+                        if (!expanded) {
+                            Text(
+                                text = savedNote.ifBlank { "Escribe cómo estuvo tu día (máx. 160)" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = secondaryFg,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        HapticEngine.click(context, style.hapticsEnabled, view)
+                        expanded = !expanded
+                    },
+                    modifier = Modifier.testTag("daily_note_toggle_btn"),
+                ) {
+                    Text(
+                        text = if (expanded) "Cerrar" else if (savedNote.isBlank()) "Escribir" else "Editar",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { if (it.length <= 160) draft = it },
+                        placeholder = { Text("¿Cómo te fue hoy? (máx. 160 caracteres)") },
+                        maxLines = 3,
+                        supportingText = {
+                            Text("${draft.length}/160")
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("daily_note_input"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Button(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSaveNote(draft)
+                                expanded = false
+                            },
+                            modifier = Modifier.testTag("daily_note_save_btn"),
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Guardar nota", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -441,13 +660,15 @@ private fun EmptyHoyView(
             .padding(top = 12.dp, bottom = 104.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val emptyBg = style.cardContainerColor()
         ElevatedCard(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.elevatedCardColors(
-                containerColor = style.cardContainerColor(),
+                containerColor = emptyBg,
+                contentColor = style.cardContentColor(emptyBg),
             ),
             elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
         ) {

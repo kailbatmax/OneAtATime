@@ -57,11 +57,13 @@ data class AppearancePreferences(
     val colorStyle: ColorStyle = ColorStyle.MATERIAL_YOU,
     val customAccentIndex: Int = 0,
     val pureBlack: Boolean = false,
+    val pureWhiteGlass: Boolean = false,
     val outlinesEnabled: Boolean = false,
     val blurEnabled: Boolean = true,
     val backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
     val showGreeting: Boolean = true,
     val hapticsEnabled: Boolean = true,
+    val weeklySummaryEnabled: Boolean = false,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val uiScale: Float = 1.0f,
     val cardSkin: CardSkin = CardSkin.CLASSIC,
@@ -69,6 +71,7 @@ data class AppearancePreferences(
     val hasSeenOnboarding: Boolean = false,
     val hasSeenCiclosHint: Boolean = false,
     val hasSeenProgresoHint: Boolean = false,
+    val appLauncherIcon: AppLauncherIcon = AppLauncherIcon.CLASSIC,
 )
 
 class ThemePreferencesRepository(private val context: Context) {
@@ -77,11 +80,13 @@ class ThemePreferencesRepository(private val context: Context) {
         val COLOR_STYLE = stringPreferencesKey("color_style")
         val CUSTOM_ACCENT_INDEX = intPreferencesKey("custom_accent_index")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val PURE_WHITE_GLASS = booleanPreferencesKey("pure_white_glass")
         val OUTLINES_ENABLED = booleanPreferencesKey("outlines_enabled")
         val BLUR_ENABLED = booleanPreferencesKey("blur_enabled")
         val BACKGROUND_PATTERN = stringPreferencesKey("background_pattern")
         val SHOW_GREETING = booleanPreferencesKey("show_greeting")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val WEEKLY_SUMMARY_ENABLED = booleanPreferencesKey("weekly_summary_enabled")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
         val UI_SCALE = floatPreferencesKey("ui_scale")
         val CARD_SKIN = stringPreferencesKey("card_skin")
@@ -89,6 +94,7 @@ class ThemePreferencesRepository(private val context: Context) {
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
         val HAS_SEEN_CICLOS_HINT = booleanPreferencesKey("has_seen_ciclos_hint")
         val HAS_SEEN_PROGRESO_HINT = booleanPreferencesKey("has_seen_progreso_hint")
+        val APP_LAUNCHER_ICON = stringPreferencesKey("app_launcher_icon")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = context.dataStore.data.map { prefs ->
@@ -107,17 +113,22 @@ class ThemePreferencesRepository(private val context: Context) {
         val skin = runCatching {
             CardSkin.valueOf(prefs[Keys.CARD_SKIN] ?: CardSkin.CLASSIC.name)
         }.getOrDefault(CardSkin.CLASSIC)
+        val launcherIcon = runCatching {
+            AppLauncherIcon.valueOf(prefs[Keys.APP_LAUNCHER_ICON] ?: AppLauncherIcon.CLASSIC.name)
+        }.getOrDefault(AppLauncherIcon.CLASSIC)
 
         AppearancePreferences(
             themeMode = mode,
             colorStyle = style,
             customAccentIndex = prefs[Keys.CUSTOM_ACCENT_INDEX] ?: 0,
             pureBlack = prefs[Keys.PURE_BLACK] ?: false,
+            pureWhiteGlass = prefs[Keys.PURE_WHITE_GLASS] ?: false,
             outlinesEnabled = prefs[Keys.OUTLINES_ENABLED] ?: false,
             blurEnabled = prefs[Keys.BLUR_ENABLED] ?: true,
             backgroundPattern = pattern,
             showGreeting = prefs[Keys.SHOW_GREETING] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            weeklySummaryEnabled = prefs[Keys.WEEKLY_SUMMARY_ENABLED] ?: false,
             weekStartDay = weekStart,
             uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(0.80f, 1.15f),
             cardSkin = skin,
@@ -125,6 +136,7 @@ class ThemePreferencesRepository(private val context: Context) {
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
             hasSeenCiclosHint = prefs[Keys.HAS_SEEN_CICLOS_HINT] ?: false,
             hasSeenProgresoHint = prefs[Keys.HAS_SEEN_PROGRESO_HINT] ?: false,
+            appLauncherIcon = launcherIcon,
         )
     }
 
@@ -147,6 +159,10 @@ class ThemePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.PURE_BLACK] = enabled }
     }
 
+    suspend fun setPureWhiteGlass(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PURE_WHITE_GLASS] = enabled }
+    }
+
     suspend fun setOutlinesEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.OUTLINES_ENABLED] = enabled }
     }
@@ -165,6 +181,10 @@ class ThemePreferencesRepository(private val context: Context) {
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setWeeklySummaryEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.WEEKLY_SUMMARY_ENABLED] = enabled }
     }
 
     suspend fun setWeekStartDay(day: WeekStartDay) {
@@ -193,5 +213,9 @@ class ThemePreferencesRepository(private val context: Context) {
 
     suspend fun setHasSeenProgresoHint(seen: Boolean) {
         context.dataStore.edit { it[Keys.HAS_SEEN_PROGRESO_HINT] = seen }
+    }
+
+    suspend fun setAppLauncherIcon(icon: AppLauncherIcon) {
+        context.dataStore.edit { it[Keys.APP_LAUNCHER_ICON] = icon.name }
     }
 }

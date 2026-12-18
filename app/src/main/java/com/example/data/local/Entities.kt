@@ -87,3 +87,10 @@ data class CycleTaskEntity(
             CycleReminderScheduleType.INTERVAL
         }
 }
+
+@Entity(tableName = "daily_notes")
+data class DailyNoteEntity(
+    @PrimaryKey val epochDay: Long,
+    val note: String,
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)

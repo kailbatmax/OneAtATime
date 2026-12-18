@@ -3,6 +3,7 @@ package com.example.data.backup
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.CycleReminderScheduleType
 import com.example.data.local.CycleTaskEntity
+import com.example.data.local.DailyNoteEntity
 import com.example.data.local.DayCompletionEntity
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -56,12 +57,20 @@ data class BackupCycle(
 )
 
 @Serializable
+data class BackupDailyNote(
+    val epochDay: Long,
+    val note: String,
+    val updatedAtMillis: Long = 0L,
+)
+
+@Serializable
 data class HabitBackupPayload(
-    val version: Int = 2,
+    val version: Int = 3,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val calendars: List<BackupCalendar>,
     val completions: List<BackupCompletion>,
     val cycles: List<BackupCycle> = emptyList(),
+    val dailyNotes: List<BackupDailyNote> = emptyList(),
 )
 
 object BackupSerializer {
@@ -75,6 +84,7 @@ object BackupSerializer {
         calendars: List<ActivityCalendarEntity>,
         completions: List<DayCompletionEntity>,
         cycles: List<CycleTaskEntity> = emptyList(),
+        dailyNotes: List<DailyNoteEntity> = emptyList(),
     ): String {
         val payload = HabitBackupPayload(
             calendars = calendars.map {
@@ -122,6 +132,13 @@ object BackupSerializer {
                     isArchived = it.isArchived,
                     sortOrder = it.sortOrder,
                     createdAtEpochDay = it.createdAtEpochDay,
+                )
+            },
+            dailyNotes = dailyNotes.map {
+                BackupDailyNote(
+                    epochDay = it.epochDay,
+                    note = it.note,
+                    updatedAtMillis = it.updatedAtMillis,
                 )
             },
         )

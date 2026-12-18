@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
@@ -895,8 +896,10 @@ fun DayQuickToggleSheet(
     epochDay: Long,
     calendars: List<CalendarItemUi>,
     weeklyMetInWeek: List<ActivityCalendarEntity>,
+    initialNote: String = "",
     onToggleDay: (calendarId: Long, epochDay: Long) -> Unit,
     onAdjustCounter: (calendarId: Long, epochDay: Long, delta: Int) -> Unit,
+    onSaveNote: (epochDay: Long, note: String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val style = LocalExpressiveStyle.current
@@ -904,6 +907,8 @@ fun DayQuickToggleSheet(
     val view = LocalView.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    var noteDraft by remember(epochDay, initialNote) { mutableStateOf(initialNote) }
+    var noteSavedFeedback by remember(epochDay) { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1074,6 +1079,75 @@ fun DayQuickToggleSheet(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Daily note editor for this date
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = style.cardBorder(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "Nota del día",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = {
+                            if (it.length <= 160) {
+                                noteDraft = it
+                                noteSavedFeedback = false
+                            }
+                        },
+                        placeholder = { Text("Reflexión breve del día (máx. 160)...") },
+                        maxLines = 3,
+                        supportingText = { Text("${noteDraft.length}/160") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("sheet_daily_note_input"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (noteSavedFeedback) "Nota guardada" else "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Button(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSaveNote(epochDay, noteDraft)
+                                noteSavedFeedback = true
+                            },
+                            modifier = Modifier.testTag("sheet_daily_note_save_btn"),
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Guardar nota", maxLines = 1, softWrap = false)
                         }
                     }
                 }

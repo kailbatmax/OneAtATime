@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CardDefaults
@@ -117,11 +118,14 @@ fun ConcentricRingsCard(
         "${(summary.monthConsistencyRatio * 100).roundToInt()}% de días del mes con actividad",
     )
 
+    val cardBg = style.cardContainerColor()
+    val cardFg = style.cardContentColor(cardBg)
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = cardBg,
+            contentColor = cardFg,
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -136,6 +140,7 @@ fun ConcentricRingsCard(
             Text(
                 text = "Anillos de cumplimiento",
                 style = MaterialTheme.typography.titleMedium,
+                color = cardFg,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -318,11 +323,14 @@ fun StackedBarChartCard(
         bars.maxOfOrNull { it.completedCalendars.size } ?: 1,
     )
 
+    val barCardBg = style.cardContainerColor()
+    val barCardFg = style.cardContentColor(barCardBg)
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = barCardBg,
+            contentColor = barCardFg,
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -337,6 +345,7 @@ fun StackedBarChartCard(
             Text(
                 text = "Actividad diaria acumulada",
                 style = MaterialTheme.typography.titleMedium,
+                color = barCardFg,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -551,6 +560,9 @@ fun AccumulatedHeatmapCard(
     maxReference: Int,
     accentColor: Color? = null,
     isSingleHabitFilter: Boolean = false,
+    notedDays: Set<Long> = emptySet(),
+    dailyNotes: Map<Long, String> = emptyMap(),
+    subtitleText: String = "Últimos 12 meses",
     onOpenDaySheet: (Long) -> Unit,
     onShareImage: () -> Unit,
     modifier: Modifier = Modifier,
@@ -571,11 +583,14 @@ fun AccumulatedHeatmapCard(
         scrollState.scrollTo(scrollState.maxValue)
     }
 
+    val heatCardBg = style.cardContainerColor()
+    val heatCardFg = style.cardContentColor(heatCardBg)
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = heatCardBg,
+            contentColor = heatCardFg,
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
@@ -596,14 +611,14 @@ fun AccumulatedHeatmapCard(
                     Text(
                         text = "Constancia",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = heatCardFg,
                         maxLines = 1,
                         softWrap = false,
                     )
                     Text(
-                        text = "Últimos 12 meses",
+                        text = subtitleText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = style.cardSecondaryContentColor(heatCardBg),
                         maxLines = 1,
                         softWrap = false,
                     )
@@ -750,6 +765,14 @@ fun AccumulatedHeatmapCard(
                                         cornerRadius = CornerRadius(3.5.dp.toPx()),
                                     )
 
+                                    if (cell.epochDay in notedDays) {
+                                        drawCircle(
+                                            color = if (ratioSum > 0f || completedCount > 0) Color.White else baseAccent,
+                                            radius = 1.9.dp.toPx(),
+                                            center = Offset(xLeft + cellPx - 3.dp.toPx(), yTop + 3.dp.toPx()),
+                                        )
+                                    }
+
                                     if (selectedCell?.epochDay == cell.epochDay) {
                                         drawRoundRect(
                                             color = selectedBorderColor,
@@ -815,7 +838,7 @@ fun AccumulatedHeatmapCard(
 
                             if (cell.completedCalendars.isEmpty()) {
                                 Text(
-                                    text = "Toca aquí para marcar o ajustar esta fecha",
+                                    text = "Toca aquí para marcar o escribir nota de esta fecha",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -840,6 +863,27 @@ fun AccumulatedHeatmapCard(
                                             )
                                         }
                                     }
+                                }
+                            }
+
+                            val dayNote = dailyNotes[cell.epochDay]
+                            if (!dayNote.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 2.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.EditNote,
+                                        contentDescription = null,
+                                        tint = baseAccent,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = dayNote,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
                                 }
                             }
                         }

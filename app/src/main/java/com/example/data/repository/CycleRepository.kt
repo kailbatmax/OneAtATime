@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 class CycleRepository(
     private val cycleDao: CycleDao,
+    private val onCyclesChangedForWidget: suspend () -> Unit = {},
 ) {
     val cyclesFlow: Flow<List<CycleTaskEntity>> = cycleDao.observeCycles()
 
@@ -54,6 +55,7 @@ class CycleRepository(
             createdAtEpochDay = DateHelper.todayEpochDay(),
         )
         val newId = cycleDao.insertCycle(entity)
+        onCyclesChangedForWidget()
         return entity.copy(id = newId)
     }
 
@@ -70,6 +72,7 @@ class CycleRepository(
             snoozeMinutes = cycle.snoozeMinutes.let { if (it in listOf(15, 30, 60)) it else 15 },
         )
         cycleDao.updateCycle(clean)
+        onCyclesChangedForWidget()
         return clean
     }
 
@@ -77,24 +80,55 @@ class CycleRepository(
         cycleId: Long,
         todayEpochDay: Long = DateHelper.todayEpochDay(),
     ): CycleTaskEntity? {
-        return cycleDao.markCycleCompleted(cycleId, todayEpochDay)
+        val updated = cycleDao.markCycleCompleted(cycleId, todayEpochDay)
+        if (updated != null) onCyclesChangedForWidget()
+        return updated
+    }
+
+    suspend fun restoreCycleSnapshot(snapshot: CycleTaskEntity): CycleTaskEntity? {
+        val current = cycleDao.getCycleByIdOnce(snapshot.id) ?: return null
+        val restored = current.copy(
+            lastCompletedEpochDay = snapshot.lastCompletedEpochDay,
+            completedCount = snapshot.completedCount.coerceAtLeast(0),
+        )
+        cycleDao.updateCycle(restored)
+        onCyclesChangedForWidget()
+        return restored
     }
 
     suspend fun deleteCycle(cycleId: Long): CycleTaskEntity? {
         val existing = cycleDao.getCycleByIdOnce(cycleId) ?: return null
         cycleDao.deleteCycleById(cycleId)
+        onCyclesChangedForWidget()
         return existing
     }
 
     suspend fun restoreCycle(cycle: CycleTaskEntity): CycleTaskEntity {
         val newId = cycleDao.insertCycle(cycle.copy(id = 0))
+        onCyclesChangedForWidget()
         return cycle.copy(id = newId)
     }
 
     suspend fun setCycleArchived(cycle: CycleTaskEntity, archived: Boolean): CycleTaskEntity {
         val updated = cycle.copy(isArchived = archived)
         cycleDao.updateCycle(updated)
+        onCyclesChangedForWidget()
         return updated
+    }
+
+    suspend fun moveCycle(cycleId: Long, delta: Int) {
+        val active = cycleDao.getCyclesOnce().filter { !it.isArchived }.toMutableList()
+        val index = active.indexOfFirst { it.id == cycleId }
+        val target = index + delta
+        if (index < 0 || target !in active.indices) return
+        val item = active.removeAt(index)
+        active.add(target, item)
+        active.forEachIndexed { idx, cycle ->
+            if (cycle.sortOrder != idx) {
+                cycleDao.updateCycle(cycle.copy(sortOrder = idx))
+            }
+        }
+        onCyclesChangedForWidget()
     }
 
     companion object {

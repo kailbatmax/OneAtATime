@@ -45,6 +45,7 @@ import androidx.glance.text.TextStyle
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppDatabase
+import com.example.data.local.DayCompletionEntity
 import com.example.data.preferences.ThemePreferencesRepository
 import com.example.data.preferences.WeekStartDay
 import com.example.data.repository.HabitCalendarRepository
@@ -103,10 +104,9 @@ private fun WidgetRootContent(
             .cornerRadius(22.dp)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
+        val hasUndo = WidgetUndoStore.getHabitUndo(context) != null
         Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .clickable(actionStartActivity<MainActivity>()),
+            modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.Horizontal.Start,
         ) {
@@ -117,8 +117,27 @@ private fun WidgetRootContent(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 ),
+                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
             )
             Spacer(modifier = GlanceModifier.defaultWeight())
+            if (hasUndo) {
+                Box(
+                    modifier = GlanceModifier
+                        .size(28.dp)
+                        .cornerRadius(14.dp)
+                        .background(GlanceTheme.colors.secondaryContainer)
+                        .clickable(actionRunCallback<UndoHabitWidgetAction>()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_undo),
+                        contentDescription = context.getString(R.string.widget_undo_cd),
+                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                        modifier = GlanceModifier.size(16.dp),
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(6.dp))
+            }
             Text(
                 text = context.getString(R.string.widget_title),
                 style = TextStyle(
@@ -126,6 +145,7 @@ private fun WidgetRootContent(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 ),
+                modifier = GlanceModifier.clickable(actionStartActivity<MainActivity>()),
             )
         }
 
@@ -307,7 +327,43 @@ class ToggleTodayAction : ActionCallback {
         val today = DateHelper.todayEpochDay()
         withContext(Dispatchers.IO) {
             val dao = AppDatabase.getInstance(context).habitDao()
+            val previous = dao.getCompletion(calendarId, today)
+            WidgetUndoStore.saveHabitUndo(
+                context = context,
+                snapshot = HabitWidgetUndoSnapshot(
+                    calendarId = calendarId,
+                    epochDay = today,
+                    hadRow = previous != null,
+                    previousCount = previous?.countValue ?: 0,
+                ),
+            )
             dao.widgetActionToday(calendarId, today)
+        }
+        OneAtATimeWidget().updateAll(context)
+    }
+}
+
+class UndoHabitWidgetAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
+        val snapshot = WidgetUndoStore.getHabitUndo(context) ?: return
+        withContext(Dispatchers.IO) {
+            val dao = AppDatabase.getInstance(context).habitDao()
+            if (snapshot.hadRow && snapshot.previousCount > 0) {
+                dao.insertCompletion(
+                    DayCompletionEntity(
+                        calendarId = snapshot.calendarId,
+                        epochDay = snapshot.epochDay,
+                        countValue = snapshot.previousCount,
+                    ),
+                )
+            } else {
+                dao.deleteCompletion(snapshot.calendarId, snapshot.epochDay)
+            }
+            WidgetUndoStore.clearHabitUndo(context)
         }
         OneAtATimeWidget().updateAll(context)
     }

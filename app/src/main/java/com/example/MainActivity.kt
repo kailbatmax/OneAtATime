@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,7 +52,9 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -79,12 +83,15 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.AppDatabase
 import com.example.data.local.CycleTaskEntity
+import com.example.data.preferences.AppLauncherIcon
+import com.example.data.preferences.LauncherIconManager
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.ThemePreferencesRepository
 import com.example.data.preferences.WeekStartDay
 import com.example.data.repository.CycleRepository
 import com.example.data.repository.HabitCalendarRepository
 import com.example.notifications.CycleAlarmScheduler
+import com.example.notifications.WeeklySummaryScheduler
 import com.example.ui.MainUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.CreateEditActivitySheet
@@ -100,6 +107,7 @@ import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.OneAtATimeTheme
 import com.example.util.DateHelper
 import com.example.util.HapticEngine
+import com.example.widget.CyclesWidget
 import com.example.widget.OneAtATimeWidget
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -124,7 +132,31 @@ private data class TopLevelDestination(
     val testTag: String,
 )
 
+const val EXTRA_SHORTCUT_ACTION = "shortcut_action"
+const val SHORTCUT_NEW_HABIT = "new_habit"
+const val SHORTCUT_NEW_CYCLE = "new_cycle"
+const val SHORTCUT_TODAY_NOTE = "today_note"
+
 class MainActivity : ComponentActivity() {
+    private val pendingIntentActionState = mutableStateOf<Pair<Int, String?>>(0 to null)
+    private var intentSeq = 0
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        dispatchIntent(intent)
+    }
+
+    private fun dispatchIntent(intent: Intent?) {
+        val shortcut = intent?.getStringExtra(EXTRA_SHORTCUT_ACTION)
+        val openTab = intent?.getStringExtra(CycleAlarmScheduler.EXTRA_OPEN_TAB)
+        val action = shortcut ?: if (openTab == "ciclos") "open_ciclos" else null
+        if (action != null) {
+            intentSeq++
+            pendingIntentActionState.value = intentSeq to action
+        }
+    }
+
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,17 +164,27 @@ class MainActivity : ComponentActivity() {
 
         val appContext = applicationContext
         CycleAlarmScheduler.ensureChannel(appContext)
+        WeeklySummaryScheduler.ensureChannel(appContext)
         val database = AppDatabase.getInstance(appContext)
         val repository = HabitCalendarRepository(
             habitDao = database.habitDao(),
             cycleDao = database.cycleDao(),
             onDataChangedForWidget = {
                 runCatching { OneAtATimeWidget().updateAll(appContext) }
+                runCatching { CyclesWidget().updateAll(appContext) }
             },
         )
-        val cycleRepository = CycleRepository(database.cycleDao())
+        val cycleRepository = CycleRepository(
+            cycleDao = database.cycleDao(),
+            onCyclesChangedForWidget = {
+                runCatching { CyclesWidget().updateAll(appContext) }
+            },
+        )
         val themePrefs = ThemePreferencesRepository(appContext)
         val openCiclosInitial = intent?.getStringExtra(CycleAlarmScheduler.EXTRA_OPEN_TAB) == "ciclos"
+        if (savedInstanceState == null) {
+            dispatchIntent(intent)
+        }
 
         setContent {
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
@@ -160,9 +202,17 @@ class MainActivity : ComponentActivity() {
                     onClearAllCycleAlarms = { ids ->
                         ids.forEach { CycleAlarmScheduler.cancelCycleReminder(appContext, it) }
                     },
+                    onWeeklySummaryToggle = { enabled ->
+                        if (enabled) {
+                            WeeklySummaryScheduler.schedule(appContext)
+                        } else {
+                            WeeklySummaryScheduler.cancel(appContext)
+                        }
+                    },
                 ),
             )
             val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+            val pendingIntentAction by pendingIntentActionState
 
             val isDark = when (uiState.appearance.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -175,6 +225,7 @@ class MainActivity : ComponentActivity() {
                 colorStyle = uiState.appearance.colorStyle,
                 customAccentIndex = uiState.appearance.customAccentIndex,
                 pureBlack = uiState.appearance.pureBlack,
+                pureWhiteGlass = uiState.appearance.pureWhiteGlass,
                 outlinesEnabled = uiState.appearance.outlinesEnabled,
                 blurEnabled = uiState.appearance.blurEnabled,
                 backgroundPattern = uiState.appearance.backgroundPattern,
@@ -190,6 +241,10 @@ class MainActivity : ComponentActivity() {
                             widthSizeClass = widthSizeClass,
                             viewModel = mainViewModel,
                             openCiclosInitial = openCiclosInitial,
+                            pendingIntentAction = pendingIntentAction,
+                            onConsumeIntentAction = {
+                                pendingIntentActionState.value = pendingIntentAction.first to null
+                            },
                         )
                     }
                 }
@@ -204,6 +259,8 @@ private fun OneAtATimeRoot(
     widthSizeClass: WindowWidthSizeClass,
     viewModel: MainViewModel,
     openCiclosInitial: Boolean = false,
+    pendingIntentAction: Pair<Int, String?> = 0 to null,
+    onConsumeIntentAction: () -> Unit = {},
 ) {
     var forceShowOnboarding by remember { mutableStateOf(false) }
 
@@ -224,6 +281,8 @@ private fun OneAtATimeRoot(
         widthSizeClass = widthSizeClass,
         viewModel = viewModel,
         openCiclosInitial = openCiclosInitial,
+        pendingIntentAction = pendingIntentAction,
+        onConsumeIntentAction = onConsumeIntentAction,
         onReplayOnboarding = { forceShowOnboarding = true },
     )
 }
@@ -234,6 +293,8 @@ private fun OneAtATimeApp(
     widthSizeClass: WindowWidthSizeClass,
     viewModel: MainViewModel,
     openCiclosInitial: Boolean,
+    pendingIntentAction: Pair<Int, String?>,
+    onConsumeIntentAction: () -> Unit,
     onReplayOnboarding: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -250,6 +311,7 @@ private fun OneAtATimeApp(
     var showCreateEditCycleSheet by remember { mutableStateOf(false) }
     var editingCycle by remember { mutableStateOf<CycleTaskEntity?>(null) }
     var selectedDayForSheet by remember { mutableStateOf<Long?>(null) }
+    var openTodayNoteRequestId by remember { mutableIntStateOf(0) }
 
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isExpandedLayout = widthSizeClass == WindowWidthSizeClass.Expanded
@@ -307,6 +369,46 @@ private fun OneAtATimeApp(
         is RouteProgreso -> currentDestination?.hasRoute<RouteProgreso>() == true
         is RouteAjustes -> currentDestination?.hasRoute<RouteAjustes>() == true
         else -> false
+    }
+
+    LaunchedEffect(pendingIntentAction) {
+        val action = pendingIntentAction.second ?: return@LaunchedEffect
+        when (action) {
+            SHORTCUT_NEW_HABIT -> {
+                navController.navigate(RouteHoy) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                editingCalendar = null
+                showCreateEditSheet = true
+            }
+            SHORTCUT_NEW_CYCLE -> {
+                navController.navigate(RouteCiclos) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                editingCycle = null
+                showCreateEditCycleSheet = true
+            }
+            SHORTCUT_TODAY_NOTE -> {
+                navController.navigate(RouteHoy) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+                openTodayNoteRequestId++
+            }
+            "open_ciclos" -> {
+                navController.navigate(RouteCiclos) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+        onConsumeIntentAction()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -438,6 +540,10 @@ private fun OneAtATimeApp(
                                 },
                                 onEnterDemoMode = viewModel::enterDemoMode,
                                 onExitDemoMode = viewModel::exitDemoMode,
+                                onSaveDailyNote = viewModel::saveDailyNote,
+                                onMoveCalendarUp = { id -> viewModel.moveCalendar(id, -1) },
+                                onMoveCalendarDown = { id -> viewModel.moveCalendar(id, +1) },
+                                openTodayNoteRequestId = openTodayNoteRequestId,
                             )
                         }
                         composable<RouteCiclos> {
@@ -445,12 +551,17 @@ private fun OneAtATimeApp(
                                 uiState = uiState,
                                 isExpandedLayout = isExpandedLayout,
                                 onCompleteCycleToday = { cycleId ->
-                                    viewModel.completeCycleToday(cycleId)
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            message = "Ciclo reiniciado desde hoy",
-                                            duration = SnackbarDuration.Short,
-                                        )
+                                    viewModel.completeCycleToday(cycleId) {
+                                        scope.launch {
+                                            val result = snackbarHostState.showSnackbar(
+                                                message = "Ciclo reiniciado",
+                                                actionLabel = "Deshacer",
+                                                duration = SnackbarDuration.Short,
+                                            )
+                                            if (result == SnackbarResult.ActionPerformed) {
+                                                viewModel.undoLastCycleCompletion()
+                                            }
+                                        }
                                     }
                                 },
                                 onCreateCycleClick = {
@@ -491,6 +602,8 @@ private fun OneAtATimeApp(
                                 onDismissHint = { viewModel.setHasSeenCiclosHint(true) },
                                 onEnterDemoMode = viewModel::enterDemoMode,
                                 onExitDemoMode = viewModel::exitDemoMode,
+                                onMoveCycleUp = { id -> viewModel.moveCycle(id, -1) },
+                                onMoveCycleDown = { id -> viewModel.moveCycle(id, +1) },
                             )
                         }
                         composable<RouteProgreso> {
@@ -499,6 +612,7 @@ private fun OneAtATimeApp(
                                 isExpandedLayout = isExpandedLayout,
                                 onSelectFilterCalendar = viewModel::setFilterCalendar,
                                 onSelectRange = viewModel::setProgressRange,
+                                onSelectProgressYear = viewModel::selectProgressYear,
                                 onOpenDaySheet = { day -> selectedDayForSheet = day },
                                 onDismissHint = { viewModel.setHasSeenProgresoHint(true) },
                                 onExitDemoMode = viewModel::exitDemoMode,
@@ -511,15 +625,21 @@ private fun OneAtATimeApp(
                                 onSetColorStyle = viewModel::setColorStyle,
                                 onSetCustomAccentIndex = viewModel::setCustomAccentIndex,
                                 onSetPureBlack = viewModel::setPureBlack,
+                                onSetPureWhiteGlass = viewModel::setPureWhiteGlass,
                                 onSetOutlinesEnabled = viewModel::setOutlinesEnabled,
                                 onSetBlurEnabled = viewModel::setBlurEnabled,
                                 onSetBackgroundPattern = viewModel::setBackgroundPattern,
                                 onSetShowGreeting = viewModel::setShowGreeting,
                                 onSetHapticsEnabled = viewModel::setHapticsEnabled,
+                                onSetWeeklySummaryEnabled = viewModel::setWeeklySummaryEnabled,
                                 onSetWeekStartDay = viewModel::setWeekStartDay,
                                 onSetUiScale = viewModel::setUiScale,
                                 onSetCardSkin = viewModel::setCardSkin,
                                 onSetSurfaceOpacity = viewModel::setSurfaceOpacity,
+                                onSetAppLauncherIcon = { icon ->
+                                    viewModel.setAppLauncherIcon(icon)
+                                    LauncherIconManager.applyIcon(context = context, selected = icon)
+                                },
                                 onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
                                 onRestoreArchivedCalendar = { cal ->
                                     viewModel.setCalendarArchived(cal, false)
@@ -551,8 +671,26 @@ private fun OneAtATimeApp(
             }
         }
 
-        // Floating Pill (Capsule) Bottom Navigation Bar for Compact screens
+        // Soft vertical gradient scrim behind floating pill nav so scrolling content never clashes
         if (!useRail) {
+            val fadeBg = MaterialTheme.colorScheme.background
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(118.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                fadeBg.copy(alpha = 0.86f),
+                                fadeBg,
+                            ),
+                        ),
+                    )
+                    .testTag("bottom_nav_gradient_scrim"),
+            )
+
             FloatingPillBottomNav(
                 destinations = destinations,
                 isSelected = { isDestSelected(it) },
@@ -626,8 +764,10 @@ private fun OneAtATimeApp(
                 epochDay = day,
                 calendars = uiState.calendars,
                 weeklyMetInWeek = weeklyMetList,
+                initialNote = uiState.dailyNotes[day].orEmpty(),
                 onToggleDay = viewModel::toggleCompletion,
                 onAdjustCounter = viewModel::adjustCounter,
+                onSaveNote = viewModel::saveDailyNote,
                 onDismiss = { selectedDayForSheet = null },
             )
         }
@@ -725,6 +865,7 @@ private fun FloatingPillBottomNav(
         Surface(
             shape = RoundedCornerShape(50),
             color = containerColor,
+            contentColor = style.cardContentColor(containerColor),
             border = borderStroke,
             tonalElevation = elevation,
             shadowElevation = if (elevation > 0.dp) 8.dp else 0.dp,

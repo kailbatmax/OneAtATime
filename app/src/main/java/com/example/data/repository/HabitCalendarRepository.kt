@@ -4,6 +4,7 @@ import com.example.data.backup.BackupSerializer
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.CycleDao
 import com.example.data.local.CycleTaskEntity
+import com.example.data.local.DailyNoteEntity
 import com.example.data.local.DayCompletionEntity
 import com.example.data.local.HabitDao
 import com.example.data.local.HabitMode
@@ -67,6 +68,10 @@ class HabitCalendarRepository(
             val map = byCalendar[cal.id]?.associate { it.epochDay to it.countValue } ?: emptyMap()
             CalendarWithCompletions(calendar = cal, completedCounts = map)
         }
+    }
+
+    val dailyNotesFlow: Flow<Map<Long, String>> = habitDao.observeAllDailyNotes().map { list ->
+        list.associate { it.epochDay to it.note }
     }
 
     fun observeWidgetRows(
@@ -183,6 +188,21 @@ class HabitCalendarRepository(
         onDataChangedForWidget()
     }
 
+    suspend fun moveCalendar(calendarId: Long, delta: Int) {
+        val active = habitDao.getCalendarsOnce().filter { !it.isArchived }.toMutableList()
+        val index = active.indexOfFirst { it.id == calendarId }
+        val target = index + delta
+        if (index < 0 || target !in active.indices) return
+        val item = active.removeAt(index)
+        active.add(target, item)
+        active.forEachIndexed { idx, cal ->
+            if (cal.sortOrder != idx) {
+                habitDao.updateCalendar(cal.copy(sortOrder = idx))
+            }
+        }
+        onDataChangedForWidget()
+    }
+
     suspend fun deleteCalendarWithUndoSnapshot(calendarId: Long): Pair<ActivityCalendarEntity, List<DayCompletionEntity>>? {
         val calendar = habitDao.getCalendarsOnce().find { it.id == calendarId } ?: return null
         val completions = habitDao.getCompletionsForCalendarOnce(calendarId)
@@ -219,8 +239,24 @@ class HabitCalendarRepository(
         return next
     }
 
+    suspend fun saveDailyNote(epochDay: Long, rawNote: String) {
+        val cleaned = rawNote.trim().take(160)
+        if (cleaned.isEmpty()) {
+            habitDao.deleteDailyNote(epochDay)
+        } else {
+            habitDao.upsertDailyNote(
+                DailyNoteEntity(
+                    epochDay = epochDay,
+                    note = cleaned,
+                    updatedAtMillis = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
     suspend fun clearAllData() {
         habitDao.deleteAllCalendars()
+        habitDao.deleteAllDailyNotes()
         cycleDao?.deleteAllCycles()
         onDataChangedForWidget()
     }
@@ -229,12 +265,14 @@ class HabitCalendarRepository(
         val calendars = habitDao.getCalendarsOnce()
         val completions = habitDao.getAllCompletionsOnce()
         val cycles = cycleDao?.getCyclesOnce().orEmpty()
-        return BackupSerializer.serialize(calendars, completions, cycles)
+        val notes = habitDao.getAllDailyNotesOnce()
+        return BackupSerializer.serialize(calendars, completions, cycles, notes)
     }
 
     suspend fun importBackupJson(rawJson: String): Int {
         val payload = BackupSerializer.deserialize(rawJson)
         habitDao.deleteAllCalendars()
+        habitDao.deleteAllDailyNotes()
         cycleDao?.deleteAllCycles()
         val idMap = HashMap<Long, Long>()
         payload.calendars.forEach { cal ->
@@ -293,6 +331,14 @@ class HabitCalendarRepository(
                     )
                 },
             )
+        }
+        val notes = payload.dailyNotes
+            .mapNotNull { n ->
+                val text = n.note.trim().take(160)
+                if (text.isEmpty()) null else DailyNoteEntity(n.epochDay, text, n.updatedAtMillis)
+            }
+        if (notes.isNotEmpty()) {
+            habitDao.insertDailyNotes(notes)
         }
         onDataChangedForWidget()
         return payload.calendars.size + payload.cycles.size

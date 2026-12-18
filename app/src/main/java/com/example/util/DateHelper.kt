@@ -173,4 +173,7 @@ object DateHelper {
         val raw = shortMonthNamesEs[monthOfYear(epochDay) - 1]
         return raw.replaceFirstChar { it.uppercaseChar() }
     }
+
+    fun monthName(month: Int): String =
+        monthNamesEs[(month - 1).coerceIn(0, 11)]
 }

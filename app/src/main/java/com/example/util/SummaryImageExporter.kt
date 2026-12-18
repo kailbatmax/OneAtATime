@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.FileProvider
 import com.example.ui.HeatmapCellData
 import com.example.ui.MainUiState
+import com.example.ui.YearRewindSummary
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import java.io.File
@@ -82,6 +83,7 @@ object SummaryImageExporter {
         primaryArgb: Int,
         accentArgb: Int = primaryArgb,
         isSingleHabit: Boolean = false,
+        yearLabel: Int = uiState.selectedProgressYear,
     ) {
         val bitmap = renderBitmap(
             uiState = uiState,
@@ -89,6 +91,7 @@ object SummaryImageExporter {
             primaryArgb = primaryArgb,
             accentArgb = accentArgb,
             isSingleHabit = isSingleHabit,
+            yearLabel = yearLabel,
         )
         val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(sharedDir, "one_at_a_time_constancia.png")
@@ -105,12 +108,139 @@ object SummaryImageExporter {
         val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_SUBJECT, "One at a time — Constancia anual")
+            putExtra(Intent.EXTRA_SUBJECT, "One at a time — Constancia $yearLabel")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(shareIntent, "Guardar o compartir constancia")
         chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(chooser)
+    }
+
+    fun shareRewindCard(
+        context: Context,
+        rewind: YearRewindSummary,
+        cardIndex: Int,
+        isDark: Boolean,
+        primaryArgb: Int,
+    ) {
+        val bitmap = renderRewindBitmap(
+            rewind = rewind,
+            cardIndex = cardIndex,
+            isDark = isDark,
+            primaryArgb = primaryArgb,
+        )
+        val sharedDir = File(context.cacheDir, "shared").apply { mkdirs() }
+        val file = File(sharedDir, "one_at_a_time_rewind_${rewind.year}_${cardIndex + 1}.png")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bitmap.recycle()
+
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file,
+        )
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "One at a time — Rewind ${rewind.year}")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(shareIntent, "Compartir tarjeta Rewind")
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+
+    internal fun renderRewindBitmap(
+        rewind: YearRewindSummary,
+        cardIndex: Int,
+        isDark: Boolean,
+        primaryArgb: Int,
+    ): Bitmap {
+        val width = 1080
+        val height = 1350
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        val accent = when (cardIndex) {
+            1 -> Color.rgb(52, 211, 153)
+            2 -> Color.rgb(245, 158, 11)
+            3 -> Color.rgb(56, 189, 248)
+            else -> primaryArgb
+        }
+        val bg = if (isDark) Color.rgb(10, 14, 19) else Color.rgb(16, 21, 28)
+        canvas.drawColor(bg)
+
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 26, 35) }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(accent, 0.55f)
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+        }
+        val rect = RectF(64f, 64f, width - 64f, height - 64f)
+        canvas.drawRoundRect(rect, 56f, 56f, cardPaint)
+        canvas.drawRoundRect(rect, 56f, 56f, borderPaint)
+
+        val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            textSize = 36f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val bigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 160f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 68f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+        }
+        val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(205, 213, 222)
+            textSize = 40f
+            textAlign = Paint.Align.CENTER
+        }
+        val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(140, 150, 165)
+            textSize = 30f
+            textAlign = Paint.Align.CENTER
+        }
+
+        val cx = width / 2f
+        canvas.drawText("REWIND ${rewind.year}", cx, 180f, tagPaint)
+
+        when (cardIndex) {
+            0 -> {
+                canvas.drawText("TOTAL COMPLETADOS", cx, 460f, tagPaint)
+                canvas.drawText("${rewind.totalCompletions}", cx, 670f, bigPaint)
+                canvas.drawText("${rewind.activeDaysCount} días con actividad", cx, 780f, bodyPaint)
+                canvas.drawText("${rewind.weeklyGoalsMetTotal} metas semanales logradas", cx, 845f, bodyPaint)
+            }
+            1 -> {
+                canvas.drawText("HÁBITO CON MAYOR CONSTANCIA", cx, 460f, tagPaint)
+                val habitLabel = (rewind.topHabitEmoji?.plus(" ") ?: "") + (rewind.topHabitName ?: "Sin registros")
+                canvas.drawText(habitLabel.take(24), cx, 630f, titlePaint)
+                canvas.drawText("${rewind.topHabitCount} días completados", cx, 740f, bodyPaint)
+            }
+            2 -> {
+                canvas.drawText("MEJOR RACHA ALCANZADA", cx, 460f, tagPaint)
+                canvas.drawText("${rewind.bestStreakDays}", cx, 670f, bigPaint)
+                canvas.drawText("días seguidos cumpliendo", cx, 780f, bodyPaint)
+            }
+            else -> {
+                canvas.drawText("MES MÁS ACTIVO", cx, 460f, tagPaint)
+                canvas.drawText(rewind.bestMonthName ?: "—", cx, 640f, titlePaint)
+                canvas.drawText("${rewind.bestMonthCount} hábitos completados", cx, 750f, bodyPaint)
+            }
+        }
+
+        canvas.drawText("One at a time", cx, height - 130f, footerPaint)
+        return bmp
     }
 
     internal fun renderBitmap(
@@ -119,6 +249,7 @@ object SummaryImageExporter {
         primaryArgb: Int,
         accentArgb: Int = primaryArgb,
         isSingleHabit: Boolean = false,
+        yearLabel: Int = uiState.selectedProgressYear,
     ): Bitmap {
         val width = 1480
         val height = 740
@@ -167,7 +298,7 @@ object SummaryImageExporter {
             "Constancia · One at a time"
         }
         canvas.drawText(headerTitle, 84f, 120f, titlePaint)
-        canvas.drawText("Últimos 12 meses", 84f, 162f, subPaint)
+        canvas.drawText("Año $yearLabel", 84f, 162f, subPaint)
 
         // Legend "Menos •••• Más" in top-right matching exact 4 levels: 0 (empty), 30%, 60%, 100%
         val legendPaint = Paint(Paint.ANTI_ALIAS_FLAG)

@@ -23,10 +23,14 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -34,6 +38,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +60,7 @@ import com.example.ui.components.AccumulatedHeatmapCard
 import com.example.ui.components.ConcentricRingsCard
 import com.example.ui.components.ContextualHintBanner
 import com.example.ui.components.DemoModeBanner
+import com.example.ui.components.RewindDialog
 import com.example.ui.components.StackedBarChartCard
 import com.example.ui.theme.HabitPalette
 import com.example.ui.theme.LocalExpressiveStyle
@@ -66,6 +75,7 @@ fun ProgressScreen(
     isExpandedLayout: Boolean = false,
     onSelectFilterCalendar: (Long?) -> Unit,
     onSelectRange: (ProgressRange) -> Unit,
+    onSelectProgressYear: (Int) -> Unit = {},
     onOpenDaySheet: (Long) -> Unit,
     onDismissHint: () -> Unit,
     onExitDemoMode: () -> Unit,
@@ -74,6 +84,7 @@ fun ProgressScreen(
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
     val view = LocalView.current
+    var showRewindDialog by remember { mutableStateOf(false) }
     val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
     val selectedCalendar = uiState.calendars.firstOrNull { it.entity.id == uiState.selectedFilterCalendarId }
     val heatmapAccent = selectedCalendar?.let {
@@ -119,11 +130,68 @@ fun ProgressScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Progreso",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Progreso",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        items(uiState.availableYears) { year ->
+                            FilterChip(
+                                selected = uiState.selectedProgressYear == year,
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSelectProgressYear(year)
+                                },
+                                label = {
+                                    Text(
+                                        text = "$year",
+                                        fontWeight = if (uiState.selectedProgressYear == year) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                modifier = Modifier.testTag("year_chip_$year"),
+                            )
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        HapticEngine.click(context, style.hapticsEnabled, view)
+                        showRewindDialog = true
+                    },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_rewind_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Ver mi Rewind ${uiState.selectedProgressYear}",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
 
                 if (uiState.calendars.isNotEmpty()) {
                     LazyRow(
@@ -179,6 +247,9 @@ fun ProgressScreen(
                 maxReference = maxRef,
                 accentColor = heatmapAccent,
                 isSingleHabitFilter = selectedCalendar != null,
+                notedDays = uiState.dailyNotes.keys,
+                dailyNotes = uiState.dailyNotes,
+                subtitleText = "Año ${uiState.selectedProgressYear}",
                 onOpenDaySheet = onOpenDaySheet,
                 onShareImage = {
                     SummaryImageExporter.shareHeatmapSummary(
@@ -188,6 +259,7 @@ fun ProgressScreen(
                         primaryArgb = primaryArgb,
                         accentArgb = heatmapAccentArgb,
                         isSingleHabit = selectedCalendar != null,
+                        yearLabel = uiState.selectedProgressYear,
                     )
                 },
             )
@@ -263,6 +335,13 @@ fun ProgressScreen(
             Spacer(Modifier.height(120.dp))
         }
     }
+
+    if (showRewindDialog) {
+        RewindDialog(
+            rewind = uiState.rewindSummary,
+            onDismiss = { showRewindDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -274,11 +353,13 @@ private fun KpiMiniCard(
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
+    val kpiBg = style.cardContainerColor()
     ElevatedCard(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(
-            containerColor = style.cardContainerColor(),
+            containerColor = kpiBg,
+            contentColor = style.cardContentColor(kpiBg),
         ),
         elevation = CardDefaults.elevatedCardElevation(defaultElevation = style.cardElevation()),
     ) {
