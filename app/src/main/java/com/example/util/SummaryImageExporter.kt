@@ -216,26 +216,51 @@ object SummaryImageExporter {
 
         when (cardIndex) {
             0 -> {
-                canvas.drawText("TOTAL COMPLETADOS", cx, 460f, tagPaint)
-                canvas.drawText("${rewind.totalCompletions}", cx, 670f, bigPaint)
-                canvas.drawText("${rewind.activeDaysCount} días con actividad", cx, 780f, bodyPaint)
-                canvas.drawText("${rewind.weeklyGoalsMetTotal} metas semanales logradas", cx, 845f, bodyPaint)
+                canvas.drawText("TOTAL COMPLETADOS", cx, 420f, tagPaint)
+                canvas.drawText("${rewind.totalCompletions}", cx, 620f, bigPaint)
+                canvas.drawText("${rewind.consistencyPercent}% constancia anual", cx, 720f, tagPaint)
+                canvas.drawText("${rewind.activeDaysCount} días con actividad", cx, 800f, bodyPaint)
+                canvas.drawText("${rewind.weeklyGoalsMetTotal} metas semanales logradas", cx, 860f, bodyPaint)
             }
             1 -> {
-                canvas.drawText("HÁBITO CON MAYOR CONSTANCIA", cx, 460f, tagPaint)
+                canvas.drawText("HÁBITO CON MAYOR CONSTANCIA", cx, 420f, tagPaint)
                 val habitLabel = (rewind.topHabitEmoji?.plus(" ") ?: "") + (rewind.topHabitName ?: "Sin registros")
-                canvas.drawText(habitLabel.take(24), cx, 630f, titlePaint)
-                canvas.drawText("${rewind.topHabitCount} días completados", cx, 740f, bodyPaint)
+                canvas.drawText(habitLabel.take(24), cx, 570f, titlePaint)
+                canvas.drawText("${rewind.topHabitCount} días completados", cx, 665f, bodyPaint)
+                if (rewind.miniGridIntensities.isNotEmpty()) {
+                    val cell = 38f
+                    val gap = 10f
+                    val totalW = 13 * cell + 12 * gap
+                    val startX = (width - totalW) / 2f
+                    val startY = 760f
+                    val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+                    rewind.miniGridIntensities.take(52).forEachIndexed { idx, intensity ->
+                        val col = idx % 13
+                        val row = idx / 13
+                        cellPaint.color = if (intensity <= 0f) {
+                            withAlpha(Color.WHITE, 0.14f)
+                        } else {
+                            withAlpha(accent, (0.30f + intensity * 0.70f).coerceIn(0.30f, 1f))
+                        }
+                        val left = startX + col * (cell + gap)
+                        val top = startY + row * (cell + gap)
+                        canvas.drawRoundRect(RectF(left, top, left + cell, top + cell), 8f, 8f, cellPaint)
+                    }
+                }
             }
             2 -> {
-                canvas.drawText("MEJOR RACHA ALCANZADA", cx, 460f, tagPaint)
-                canvas.drawText("${rewind.bestStreakDays}", cx, 670f, bigPaint)
-                canvas.drawText("días seguidos cumpliendo", cx, 780f, bodyPaint)
+                canvas.drawText("MEJOR RACHA ALCANZADA", cx, 420f, tagPaint)
+                canvas.drawText("${rewind.bestStreakDays}", cx, 630f, bigPaint)
+                canvas.drawText("días seguidos cumpliendo", cx, 740f, bodyPaint)
+                if (rewind.bestWeekdayName != null) {
+                    canvas.drawText("Día más productivo: ${rewind.bestWeekdayName}", cx, 840f, tagPaint)
+                }
             }
             else -> {
-                canvas.drawText("MES MÁS ACTIVO", cx, 460f, tagPaint)
-                canvas.drawText(rewind.bestMonthName ?: "—", cx, 640f, titlePaint)
-                canvas.drawText("${rewind.bestMonthCount} hábitos completados", cx, 750f, bodyPaint)
+                canvas.drawText("MES MÁS ACTIVO", cx, 420f, tagPaint)
+                canvas.drawText(rewind.bestMonthName ?: "—", cx, 595f, titlePaint)
+                canvas.drawText("${rewind.bestMonthCount} hábitos completados", cx, 695f, bodyPaint)
+                canvas.drawText("${rewind.consistencyPercent}% constancia · ${rewind.bestWeekdayName ?: "—"}", cx, 795f, tagPaint)
             }
         }
 

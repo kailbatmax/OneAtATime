@@ -26,11 +26,18 @@ enum class ColorStyle {
     CUSTOM,
 }
 
-enum class BackgroundPattern {
-    NONE,
-    DOTS,
-    GRID,
-    WAVES,
+enum class BackgroundPattern(val label: String) {
+    NONE("Ninguno"),
+    DOTS("Puntitos"),
+    GRID("Cuadrícula"),
+    WAVES("Ondas"),
+    HEXAGONS("Panal"),
+    MOSAIC("Mosaico"),
+    CHECKERBOARD("Ajedrez"),
+    NOISE("Pizarra"),
+    BOTANICAL("Botánico"),
+    BLOBS("Orgánico"),
+    SHAPES("Formas"),
 }
 
 enum class WeekStartDay {
@@ -61,6 +68,8 @@ data class AppearancePreferences(
     val outlinesEnabled: Boolean = false,
     val blurEnabled: Boolean = true,
     val backgroundPattern: BackgroundPattern = BackgroundPattern.NONE,
+    val patternIntensity: Float = 0.50f,
+    val heatmapVisibleWeeks: Int = 16,
     val showGreeting: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val weeklySummaryEnabled: Boolean = false,
@@ -84,6 +93,8 @@ class ThemePreferencesRepository(private val context: Context) {
         val OUTLINES_ENABLED = booleanPreferencesKey("outlines_enabled")
         val BLUR_ENABLED = booleanPreferencesKey("blur_enabled")
         val BACKGROUND_PATTERN = stringPreferencesKey("background_pattern")
+        val PATTERN_INTENSITY = floatPreferencesKey("pattern_intensity")
+        val HEATMAP_VISIBLE_WEEKS = intPreferencesKey("heatmap_visible_weeks")
         val SHOW_GREETING = booleanPreferencesKey("show_greeting")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val WEEKLY_SUMMARY_ENABLED = booleanPreferencesKey("weekly_summary_enabled")
@@ -126,6 +137,8 @@ class ThemePreferencesRepository(private val context: Context) {
             outlinesEnabled = prefs[Keys.OUTLINES_ENABLED] ?: false,
             blurEnabled = prefs[Keys.BLUR_ENABLED] ?: true,
             backgroundPattern = pattern,
+            patternIntensity = (prefs[Keys.PATTERN_INTENSITY] ?: 0.50f).coerceIn(0.15f, 1.0f),
+            heatmapVisibleWeeks = (prefs[Keys.HEATMAP_VISIBLE_WEEKS] ?: 16).coerceIn(8, 52),
             showGreeting = prefs[Keys.SHOW_GREETING] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             weeklySummaryEnabled = prefs[Keys.WEEKLY_SUMMARY_ENABLED] ?: false,
@@ -173,6 +186,14 @@ class ThemePreferencesRepository(private val context: Context) {
 
     suspend fun setBackgroundPattern(pattern: BackgroundPattern) {
         context.dataStore.edit { it[Keys.BACKGROUND_PATTERN] = pattern.name }
+    }
+
+    suspend fun setPatternIntensity(intensity: Float) {
+        context.dataStore.edit { it[Keys.PATTERN_INTENSITY] = intensity.coerceIn(0.15f, 1.0f) }
+    }
+
+    suspend fun setHeatmapVisibleWeeks(weeks: Int) {
+        context.dataStore.edit { it[Keys.HEATMAP_VISIBLE_WEEKS] = weeks.coerceIn(8, 52) }
     }
 
     suspend fun setShowGreeting(enabled: Boolean) {

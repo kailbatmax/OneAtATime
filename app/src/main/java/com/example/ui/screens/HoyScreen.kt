@@ -76,6 +76,7 @@ import com.example.ui.components.HabitHeatmapCard
 import com.example.ui.components.HabitWeeklyStripCard
 import com.example.ui.components.IndividualActivityCalendarCard
 import com.example.ui.components.MonthSelectorHeader
+import com.example.ui.components.WeekSelectorHeader
 import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
@@ -90,9 +91,14 @@ fun HoyScreen(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
     onResetToday: () -> Unit,
+    onPreviousWeek: () -> Unit = {},
+    onNextWeek: () -> Unit = {},
+    onResetCurrentWeek: () -> Unit = {},
     onOpenDaySheet: (Long) -> Unit,
     onToggleDay: (calendarId: Long, epochDay: Long) -> Unit,
     onAdjustCounter: (calendarId: Long, epochDay: Long, delta: Int) -> Unit,
+    onUndoToday: (calendarId: Long, epochDay: Long) -> Unit = { id, day -> onToggleDay(id, day) },
+    onShowFeedback: (String) -> Unit = {},
     onCreateNewClick: () -> Unit,
     onEditCalendarClick: (ActivityCalendarEntity) -> Unit,
     onArchiveCalendarClick: (ActivityCalendarEntity) -> Unit,
@@ -332,6 +338,16 @@ fun HoyScreen(
                     }
                 }
 
+                if (uiState.hoyViewMode == HoyViewMode.WEEKLY) {
+                    WeekSelectorHeader(
+                        weekStartEpochDay = uiState.selectedWeekStartEpochDay,
+                        isCurrentWeek = uiState.selectedWeekOffset == 0,
+                        onPreviousWeek = onPreviousWeek,
+                        onNextWeek = onNextWeek,
+                        onResetWeek = onResetCurrentWeek,
+                    )
+                }
+
                 if (uiState.hoyViewMode == HoyViewMode.MONTHLY) {
                     MonthSelectorHeader(
                         selectedMonth = uiState.selectedMonth,
@@ -365,6 +381,8 @@ fun HoyScreen(
                                     onDeleteClick = onDeleteCalendarClick,
                                     onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                                     onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                                    onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                                    onFeedbackMessage = onShowFeedback,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -385,6 +403,8 @@ fun HoyScreen(
                             onDeleteClick = onDeleteCalendarClick,
                             onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                             onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                            onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                            onFeedbackMessage = onShowFeedback,
                         )
                     }
                 }
@@ -411,6 +431,9 @@ fun HoyScreen(
                                     notedDays = uiState.dailyNotes.keys,
                                     onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                                     onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                                    weekStartEpochDay = uiState.selectedWeekStartEpochDay,
+                                    onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                                    onFeedbackMessage = onShowFeedback,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -431,6 +454,9 @@ fun HoyScreen(
                             notedDays = uiState.dailyNotes.keys,
                             onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                             onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                            weekStartEpochDay = uiState.selectedWeekStartEpochDay,
+                            onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                            onFeedbackMessage = onShowFeedback,
                         )
                     }
                 }
@@ -458,6 +484,8 @@ fun HoyScreen(
                                     notedDays = uiState.dailyNotes.keys,
                                     onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                                     onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                                    onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                                    onFeedbackMessage = onShowFeedback,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -479,6 +507,8 @@ fun HoyScreen(
                             notedDays = uiState.dailyNotes.keys,
                             onMoveUpClick = if (idx > 0) ({ onMoveCalendarUp(item.entity.id) }) else null,
                             onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
+                            onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
+                            onFeedbackMessage = onShowFeedback,
                         )
                     }
                 }

@@ -124,6 +124,10 @@ data class YearRewindSummary(
     val bestMonthName: String?,
     val bestMonthCount: Int,
     val weeklyGoalsMetTotal: Int,
+    val bestWeekdayName: String? = null,
+    val bestWeekdayCount: Int = 0,
+    val consistencyPercent: Int = 0,
+    val miniGridIntensities: List<Float> = emptyList(),
 )
 
 data class MainUiState(
@@ -137,6 +141,8 @@ data class MainUiState(
     val calendarsByDay: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val weeklyGoalsMetByWeekStart: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val selectedMonth: YearMonthKey = DateHelper.currentYearMonth(),
+    val selectedWeekOffset: Int = 0,
+    val selectedWeekStartEpochDay: Long = DateHelper.startOfWeekEpochDay(DateHelper.todayEpochDay(), false),
     val hoyViewMode: HoyViewMode = HoyViewMode.HEATMAP,
     val selectedRange: ProgressRange = ProgressRange.DAYS_14,
     val selectedFilterCalendarId: Long? = null,
@@ -188,6 +194,7 @@ class MainViewModel(
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(DateHelper.currentYearMonth())
+    private val selectedWeekOffsetFlow = MutableStateFlow(0)
     private val hoyViewModeFlow = MutableStateFlow(HoyViewMode.HEATMAP)
     private val selectedRangeFlow = MutableStateFlow(ProgressRange.DAYS_14)
     private val selectedFilterCalendarIdFlow = MutableStateFlow<Long?>(null)
@@ -199,9 +206,11 @@ class MainViewModel(
     private var lastDeletedSnapshot: DeletedSnapshot? = null
     private var lastDeletedCycle: CycleTaskEntity? = null
     private var lastCompletedCycleSnapshot: CycleTaskEntity? = null
+    private val cycleUndoSnapshots = HashMap<Long, CycleTaskEntity>()
 
     private data class UiControlState(
         val selectedMonth: YearMonthKey,
+        val selectedWeekOffset: Int,
         val hoyViewMode: HoyViewMode,
         val selectedRange: ProgressRange,
         val selectedFilterCalendarId: Long?,
@@ -210,14 +219,22 @@ class MainViewModel(
     )
 
     private val controlsFlow = combine(
-        combine(selectedMonthFlow, hoyViewModeFlow, selectedRangeFlow) { m, mode, range ->
-            Triple(m, mode, range)
+        combine(selectedMonthFlow, selectedWeekOffsetFlow, hoyViewModeFlow, selectedRangeFlow) { m, w, mode, range ->
+            listOf(m, w, mode, range)
         },
         combine(selectedFilterCalendarIdFlow, selectedProgressYearFlow, isDemoModeFlow) { filterId, year, demo ->
             Triple(filterId, year, demo)
         },
-    ) { (month, mode, range), (filterId, year, demo) ->
-        UiControlState(month, mode, range, filterId, year, demo)
+    ) { firstGroup, (filterId, year, demo) ->
+        UiControlState(
+            selectedMonth = firstGroup[0] as YearMonthKey,
+            selectedWeekOffset = firstGroup[1] as Int,
+            hoyViewMode = firstGroup[2] as HoyViewMode,
+            selectedRange = firstGroup[3] as ProgressRange,
+            selectedFilterCalendarId = filterId,
+            selectedProgressYear = year,
+            isDemoMode = demo,
+        )
     }
 
     private val realCyclesFlow: Flow<List<CycleTaskEntity>> =
@@ -364,11 +381,13 @@ class MainViewModel(
             )
         }
 
-        // Available years (including previous year so past-year comparison & Rewind always have choices)
+        // Available years (allow free backward/forward stepping across any year)
         val currentYear = DateHelper.yearOf(today)
+        val selectedYear = controls.selectedProgressYear.coerceIn(2000, currentYear + 5)
         val yearCandidates = HashSet<Int>().apply {
             add(currentYear)
             add(currentYear - 1)
+            add(selectedYear)
             activeItemModels.forEach { item ->
                 add(DateHelper.yearOf(item.calendar.createdAtEpochDay))
                 item.completedCounts.keys.forEach { day -> add(DateHelper.yearOf(day)) }
@@ -376,11 +395,6 @@ class MainViewModel(
             dailyNotes.keys.forEach { day -> add(DateHelper.yearOf(day)) }
         }
         val availableYears = yearCandidates.sorted()
-        val selectedYear = if (controls.selectedProgressYear in yearCandidates) {
-            controls.selectedProgressYear
-        } else {
-            currentYear
-        }
 
         // Full calendar year grid for selectedProgressYear
         val yearJan1 = DateHelper.toEpochDay(selectedYear, 1, 1)
@@ -442,6 +456,8 @@ class MainViewModel(
             calendarsByDay = calendarsByDay,
             weeklyGoalsMetByWeekStart = weeklyGoalsMetByWeekStart,
             selectedMonth = controls.selectedMonth,
+            selectedWeekOffset = controls.selectedWeekOffset,
+            selectedWeekStartEpochDay = currentWeekStart + (controls.selectedWeekOffset * 7L),
             hoyViewMode = controls.hoyViewMode,
             selectedRange = controls.selectedRange,
             selectedFilterCalendarId = activeFilterId,
@@ -472,9 +488,18 @@ class MainViewModel(
     ): YearRewindSummary {
         val jan1 = DateHelper.toEpochDay(year, 1, 1)
         val dec31 = DateHelper.toEpochDay(year, 12, 31)
+        val today = DateHelper.todayEpochDay()
+        val currentYear = DateHelper.yearOf(today)
+        val elapsedDaysInYear = when {
+            year < currentYear -> (dec31 - jan1 + 1L).toInt().coerceAtLeast(1)
+            year == currentYear -> (today - jan1 + 1L).toInt().coerceIn(1, 366)
+            else -> 365
+        }
         var totalCompletions = 0
         val activeDays = HashSet<Long>()
         val monthCounts = IntArray(13)
+        val weekdayCounts = IntArray(8) // 1=Mon .. 7=Sun
+        val weekCounts = IntArray(52)
         var topCal: CalendarItemUi? = null
         var topCount = 0
         var bestYearStreak = 0
@@ -492,6 +517,10 @@ class MainViewModel(
             yearDays.forEach { day ->
                 val m = DateHelper.monthOfYear(day)
                 monthCounts[m] = monthCounts[m] + 1
+                val iso = DateHelper.isoDayOfWeek(day)
+                weekdayCounts[iso] = weekdayCounts[iso] + 1
+                val bucket = ((day - jan1).toInt() / 7).coerceIn(0, 51)
+                weekCounts[bucket] = weekCounts[bucket] + 1
             }
             val (_, bestInYear) = computeStreaks(yearDays.toSet(), dec31)
             if (bestInYear > bestYearStreak) {
@@ -510,6 +539,25 @@ class MainViewModel(
             }
         }
 
+        var bestWeekdayIdx = 0
+        var bestWeekdayCount = 0
+        for (d in 1..7) {
+            if (weekdayCounts[d] > bestWeekdayCount) {
+                bestWeekdayCount = weekdayCounts[d]
+                bestWeekdayIdx = d
+            }
+        }
+
+        val maxWeekCount = weekCounts.maxOrNull()?.coerceAtLeast(1) ?: 1
+        val miniGridIntensities = weekCounts.map { count ->
+            if (count <= 0) 0f else (count.toFloat() / maxWeekCount.toFloat()).coerceIn(0.25f, 1f)
+        }
+        val consistencyPercent = if (calendars.isNotEmpty() && activeDays.isNotEmpty()) {
+            ((activeDays.size.toFloat() / elapsedDaysInYear.toFloat()) * 100f).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
+
         return YearRewindSummary(
             year = year,
             totalCompletions = totalCompletions,
@@ -523,6 +571,10 @@ class MainViewModel(
             bestMonthName = if (bestMonthIdx in 1..12 && bestMonthCount > 0) DateHelper.monthName(bestMonthIdx) else null,
             bestMonthCount = bestMonthCount,
             weeklyGoalsMetTotal = weeklyGoalsMetTotal,
+            bestWeekdayName = if (bestWeekdayIdx in 1..7 && bestWeekdayCount > 0) DateHelper.fullWeekdayName(bestWeekdayIdx) else null,
+            bestWeekdayCount = bestWeekdayCount,
+            consistencyPercent = consistencyPercent,
+            miniGridIntensities = miniGridIntensities,
         )
     }
 
@@ -605,6 +657,14 @@ class MainViewModel(
         selectedMonthFlow.value = DateHelper.currentYearMonth()
     }
 
+    fun changeWeek(delta: Int) {
+        selectedWeekOffsetFlow.value = (selectedWeekOffsetFlow.value + delta).coerceIn(-520, 52)
+    }
+
+    fun resetToCurrentWeek() {
+        selectedWeekOffsetFlow.value = 0
+    }
+
     fun setProgressRange(range: ProgressRange) {
         selectedRangeFlow.value = range
     }
@@ -614,7 +674,12 @@ class MainViewModel(
     }
 
     fun selectProgressYear(year: Int) {
-        selectedProgressYearFlow.value = year
+        val currentYear = DateHelper.yearOf(DateHelper.todayEpochDay())
+        selectedProgressYearFlow.value = year.coerceIn(2000, currentYear + 5)
+    }
+
+    fun stepProgressYear(delta: Int) {
+        selectProgressYear(selectedProgressYearFlow.value + delta)
     }
 
     fun saveDailyNote(epochDay: Long, rawText: String) {
@@ -664,6 +729,34 @@ class MainViewModel(
         }
         viewModelScope.launch {
             repository.adjustCounter(calendarId, epochDay, delta)
+        }
+    }
+
+    fun completeHabitDay(calendarId: Long, epochDay: Long) {
+        val currentItem = uiState.value.calendars.firstOrNull { it.entity.id == calendarId } ?: return
+        if (currentItem.entity.isCounterMode) {
+            adjustCounter(calendarId, epochDay, 1)
+        } else if (!currentItem.isCompletedOn(epochDay)) {
+            toggleCompletion(calendarId, epochDay)
+        }
+    }
+
+    fun undoHabitDay(calendarId: Long, epochDay: Long): Boolean {
+        val currentItem = uiState.value.calendars.firstOrNull { it.entity.id == calendarId } ?: return false
+        return if (currentItem.entity.isCounterMode) {
+            if (currentItem.countOn(epochDay) > 0) {
+                adjustCounter(calendarId, epochDay, -1)
+                true
+            } else {
+                false
+            }
+        } else {
+            if (currentItem.isCompletedOn(epochDay)) {
+                toggleCompletion(calendarId, epochDay)
+                true
+            } else {
+                false
+            }
         }
     }
 
@@ -884,6 +977,7 @@ class MainViewModel(
         if (isDemoModeFlow.value) {
             val previous = demoCyclesFlow.value.firstOrNull { it.id == cycleId } ?: return
             lastCompletedCycleSnapshot = previous
+            cycleUndoSnapshots[cycleId] = previous
             demoCyclesFlow.value = demoCyclesFlow.value.map {
                 if (it.id == cycleId) {
                     it.copy(
@@ -901,6 +995,7 @@ class MainViewModel(
         viewModelScope.launch {
             val previous = repo.getCycleById(cycleId) ?: return@launch
             lastCompletedCycleSnapshot = previous
+            cycleUndoSnapshots[cycleId] = previous
             val updated = repo.completeCycleToday(cycleId, today)
             if (updated != null) {
                 if (updated.reminderEnabled) {
@@ -913,9 +1008,23 @@ class MainViewModel(
         }
     }
 
+    fun undoCycleCompletion(cycleId: Long): Boolean {
+        val snapshot = cycleUndoSnapshots.remove(cycleId) ?: return false
+        if (lastCompletedCycleSnapshot?.id == cycleId) {
+            lastCompletedCycleSnapshot = null
+        }
+        restoreCycleSnapshotInternal(snapshot)
+        return true
+    }
+
     fun undoLastCycleCompletion() {
         val snapshot = lastCompletedCycleSnapshot ?: return
         lastCompletedCycleSnapshot = null
+        cycleUndoSnapshots.remove(snapshot.id)
+        restoreCycleSnapshotInternal(snapshot)
+    }
+
+    private fun restoreCycleSnapshotInternal(snapshot: CycleTaskEntity) {
         if (isDemoModeFlow.value) {
             demoCyclesFlow.value = demoCyclesFlow.value.map {
                 if (it.id == snapshot.id) {
@@ -1086,6 +1195,14 @@ class MainViewModel(
 
     fun setBackgroundPattern(pattern: BackgroundPattern) {
         viewModelScope.launch { themePreferences.setBackgroundPattern(pattern) }
+    }
+
+    fun setPatternIntensity(intensity: Float) {
+        viewModelScope.launch { themePreferences.setPatternIntensity(intensity) }
+    }
+
+    fun setHeatmapVisibleWeeks(weeks: Int) {
+        viewModelScope.launch { themePreferences.setHeatmapVisibleWeeks(weeks) }
     }
 
     fun setShowGreeting(enabled: Boolean) {

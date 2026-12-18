@@ -13,6 +13,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -563,6 +564,8 @@ fun AccumulatedHeatmapCard(
     notedDays: Set<Long> = emptySet(),
     dailyNotes: Map<Long, String> = emptyMap(),
     subtitleText: String = "Últimos 12 meses",
+    visibleWeeks: Int = 16,
+    onVisibleWeeksChange: (Int) -> Unit = {},
     onOpenDaySheet: (Long) -> Unit,
     onShareImage: () -> Unit,
     modifier: Modifier = Modifier,
@@ -660,51 +663,106 @@ fun AccumulatedHeatmapCard(
             }
 
             if (heatmapWeeks.isNotEmpty()) {
+                val weekOptions = listOf(8, 12, 16, 26, 52)
+                val effectiveVisibleWeeks = visibleWeeks.coerceIn(8, heatmapWeeks.size.coerceAtLeast(8))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Mostrando $effectiveVisibleWeeks semanas",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = style.cardSecondaryContentColor(heatCardBg),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("heatmap_visible_weeks_label"),
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        weekOptions.forEach { w ->
+                            val selected = visibleWeeks == w
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (selected) {
+                                    baseAccent.copy(alpha = 0.22f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f)
+                                },
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        onVisibleWeeksChange(w)
+                                    }
+                                    .testTag("heatmap_weeks_$w"),
+                            ) {
+                                Text(
+                                    text = "${w}s",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) baseAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 val weekCount = heatmapWeeks.size
-                val cellSizeDp = 15.dp
-                val gapDp = 4.dp
-                val colStepDp = cellSizeDp + gapDp
-                val totalGridWidthDp = colStepDp * weekCount
                 val monthHeaderHeightDp = 18.dp
                 val dotsHeightDp = 10.dp
-                val gridHeightDp = colStepDp * 7
 
                 val monthRuns = remember(heatmapWeeks) {
                     SummaryImageExporter.computeVisibleMonthRuns(heatmapWeeks)
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(scrollState)
-                        .testTag("heatmap_canvas"),
-                ) {
-                    Column(modifier = Modifier.width(totalGridWidthDp)) {
-                        // Month labels row centered over their respective week columns
-                        Box(
-                            modifier = Modifier
-                                .width(totalGridWidthDp)
-                                .height(monthHeaderHeightDp),
-                        ) {
-                            monthRuns.forEach { run ->
-                                val runWidth = colStepDp * run.spanCols - gapDp
-                                Box(
-                                    modifier = Modifier
-                                        .offset(x = colStepDp * run.startCol)
-                                        .width(runWidth.coerceAtLeast(cellSizeDp)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = run.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val gapDp = if (effectiveVisibleWeeks >= 26) 2.5.dp else 4.dp
+                    val computedCellDp = ((maxWidth - gapDp * (effectiveVisibleWeeks - 1)) / effectiveVisibleWeeks.toFloat())
+                        .coerceIn(7.dp, 26.dp)
+                    val cellSizeDp = computedCellDp
+                    val colStepDp = cellSizeDp + gapDp
+                    val totalGridWidthDp = colStepDp * weekCount
+                    val gridHeightDp = colStepDp * 7
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(scrollState)
+                            .testTag("heatmap_canvas"),
+                    ) {
+                        Column(modifier = Modifier.width(totalGridWidthDp)) {
+                            // Month labels row centered over their respective week columns
+                            Box(
+                                modifier = Modifier
+                                    .width(totalGridWidthDp)
+                                    .height(monthHeaderHeightDp),
+                            ) {
+                                monthRuns.forEach { run ->
+                                    val runWidth = colStepDp * run.spanCols - gapDp
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = colStepDp * run.startCol)
+                                            .width(runWidth.coerceAtLeast(cellSizeDp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = run.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
                                 }
                             }
-                        }
 
                         Canvas(
                             modifier = Modifier
@@ -786,6 +844,7 @@ fun AccumulatedHeatmapCard(
                             }
                         }
                     }
+                }
                 }
 
                 selectedCell?.let { cell ->

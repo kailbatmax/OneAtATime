@@ -229,6 +229,7 @@ class MainActivity : ComponentActivity() {
                 outlinesEnabled = uiState.appearance.outlinesEnabled,
                 blurEnabled = uiState.appearance.blurEnabled,
                 backgroundPattern = uiState.appearance.backgroundPattern,
+                patternIntensity = uiState.appearance.patternIntensity,
                 hapticsEnabled = uiState.appearance.hapticsEnabled,
                 uiScale = uiState.appearance.uiScale,
                 cardSkin = uiState.appearance.cardSkin,
@@ -500,9 +501,18 @@ private fun OneAtATimeApp(
                                 onPreviousMonth = { viewModel.changeMonth(-1) },
                                 onNextMonth = { viewModel.changeMonth(1) },
                                 onResetToday = viewModel::resetToCurrentMonth,
+                                onPreviousWeek = { viewModel.changeWeek(-1) },
+                                onNextWeek = { viewModel.changeWeek(1) },
+                                onResetCurrentWeek = viewModel::resetToCurrentWeek,
                                 onOpenDaySheet = { day -> selectedDayForSheet = day },
                                 onToggleDay = viewModel::toggleCompletion,
                                 onAdjustCounter = viewModel::adjustCounter,
+                                onUndoToday = { calId, day -> viewModel.undoHabitDay(calId, day) },
+                                onShowFeedback = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+                                    }
+                                },
                                 onCreateNewClick = {
                                     editingCalendar = null
                                     showCreateEditSheet = true
@@ -564,6 +574,7 @@ private fun OneAtATimeApp(
                                         }
                                     }
                                 },
+                                onUndoCycleCompletion = viewModel::undoCycleCompletion,
                                 onCreateCycleClick = {
                                     editingCycle = null
                                     showCreateEditCycleSheet = true
@@ -613,6 +624,8 @@ private fun OneAtATimeApp(
                                 onSelectFilterCalendar = viewModel::setFilterCalendar,
                                 onSelectRange = viewModel::setProgressRange,
                                 onSelectProgressYear = viewModel::selectProgressYear,
+                                onStepProgressYear = viewModel::stepProgressYear,
+                                onSetHeatmapVisibleWeeks = viewModel::setHeatmapVisibleWeeks,
                                 onOpenDaySheet = { day -> selectedDayForSheet = day },
                                 onDismissHint = { viewModel.setHasSeenProgresoHint(true) },
                                 onExitDemoMode = viewModel::exitDemoMode,
@@ -629,6 +642,7 @@ private fun OneAtATimeApp(
                                 onSetOutlinesEnabled = viewModel::setOutlinesEnabled,
                                 onSetBlurEnabled = viewModel::setBlurEnabled,
                                 onSetBackgroundPattern = viewModel::setBackgroundPattern,
+                                onSetPatternIntensity = viewModel::setPatternIntensity,
                                 onSetShowGreeting = viewModel::setShowGreeting,
                                 onSetHapticsEnabled = viewModel::setHapticsEnabled,
                                 onSetWeeklySummaryEnabled = viewModel::setWeeklySummaryEnabled,

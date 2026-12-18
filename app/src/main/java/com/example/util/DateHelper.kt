@@ -174,6 +174,22 @@ object DateHelper {
         return raw.replaceFirstChar { it.uppercaseChar() }
     }
 
+    fun fullWeekdayName(isoDay: Int): String =
+        weekdayNamesEs[(isoDay - 1).coerceIn(0, 6)]
+
+    fun formatWeekRange(weekStartEpochDay: Long): String {
+        val weekEndEpochDay = weekStartEpochDay + 6L
+        val startDay = dayOfMonth(weekStartEpochDay)
+        val endDay = dayOfMonth(weekEndEpochDay)
+        val startMonth = shortMonthNamesEs[monthOfYear(weekStartEpochDay) - 1]
+        val endMonth = shortMonthNamesEs[monthOfYear(weekEndEpochDay) - 1]
+        return if (startMonth == endMonth) {
+            "$startDay – $endDay $endMonth"
+        } else {
+            "$startDay $startMonth – $endDay $endMonth"
+        }
+    }
+
     fun monthName(month: Int): String =
         monthNamesEs[(month - 1).coerceIn(0, 11)]
 }

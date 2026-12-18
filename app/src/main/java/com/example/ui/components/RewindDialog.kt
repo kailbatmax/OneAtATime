@@ -68,6 +68,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RewindDialog(
     rewind: YearRewindSummary,
+    onStepYear: (Int) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val style = LocalExpressiveStyle.current
@@ -150,20 +151,53 @@ fun RewindDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = activeAccent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            text = "Rewind ${rewind.year}",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
+                        IconButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onStepYear(-1)
+                            },
+                            modifier = Modifier.testTag("rewind_prev_year_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Año anterior",
+                                tint = Color.White,
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = activeAccent,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Rewind ${rewind.year}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onStepYear(1)
+                            },
+                            modifier = Modifier.testTag("rewind_next_year_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Año siguiente",
+                                tint = Color.White,
+                            )
+                        }
                     }
 
                     IconButton(
@@ -346,6 +380,18 @@ private fun RewindStoryCard(
                             textAlign = TextAlign.Center,
                         )
                         Surface(
+                            shape = RoundedCornerShape(50),
+                            color = accent.copy(alpha = 0.2f),
+                        ) {
+                            Text(
+                                text = "${rewind.consistencyPercent}% constancia anual",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = Color.White.copy(alpha = 0.08f),
                         ) {
@@ -404,6 +450,37 @@ private fun RewindStoryCard(
                             color = Color.White.copy(alpha = 0.82f),
                             textAlign = TextAlign.Center,
                         )
+                        // Mini 13x4 annual heatmap summary grid (52 weeks)
+                        if (rewind.miniGridIntensities.isNotEmpty()) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White.copy(alpha = 0.06f))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("rewind_mini_grid"),
+                            ) {
+                                val rows = rewind.miniGridIntensities.take(52).chunked(13)
+                                rows.forEach { rowVals ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        rowVals.forEach { intensity ->
+                                            val cellColor = if (intensity <= 0f) {
+                                                Color.White.copy(alpha = 0.12f)
+                                            } else {
+                                                accent.copy(alpha = (0.28f + intensity * 0.72f).coerceIn(0.28f, 1f))
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(11.dp)
+                                                    .clip(RoundedCornerShape(3.dp))
+                                                    .background(cellColor),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     2 -> {
@@ -446,6 +523,20 @@ private fun RewindStoryCard(
                             color = Color.White.copy(alpha = 0.68f),
                             textAlign = TextAlign.Center,
                         )
+                        if (rewind.bestWeekdayName != null) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = accent.copy(alpha = 0.16f),
+                            ) {
+                                Text(
+                                    text = "Día más productivo: ${rewind.bestWeekdayName} (${rewind.bestWeekdayCount})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
                     }
 
                     else -> {
@@ -486,6 +577,56 @@ private fun RewindStoryCard(
                             color = Color.White.copy(alpha = 0.84f),
                             textAlign = TextAlign.Center,
                         )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "${rewind.consistencyPercent}%",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accent,
+                                    )
+                                    Text(
+                                        text = "Constancia",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = Color.White.copy(alpha = 0.08f),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                ) {
+                                    Text(
+                                        text = rewind.bestWeekdayName ?: "—",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "Día fuerte",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.7f),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

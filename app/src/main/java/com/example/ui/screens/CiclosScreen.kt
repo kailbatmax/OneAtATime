@@ -52,10 +52,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -95,6 +97,7 @@ fun CiclosScreen(
     uiState: MainUiState,
     isExpandedLayout: Boolean = false,
     onCompleteCycleToday: (Long) -> Unit,
+    onUndoCycleCompletion: (Long) -> Boolean = { false },
     onCreateCycleClick: () -> Unit,
     onEditCycleClick: (CycleTaskEntity) -> Unit,
     onArchiveCycleClick: (CycleTaskEntity) -> Unit,
@@ -316,6 +319,7 @@ fun CiclosScreen(
                         CycleTaskCard(
                             item = item,
                             onCompleteClick = { onCompleteCycleToday(item.entity.id) },
+                            onUndoClick = { onUndoCycleCompletion(item.entity.id) },
                             onEditClick = { onEditCycleClick(item.entity) },
                             onArchiveClick = { onArchiveCycleClick(item.entity) },
                             onDeleteClick = { onDeleteCycleClick(item.entity) },
@@ -333,6 +337,7 @@ fun CiclosScreen(
                 CycleTaskCard(
                     item = item,
                     onCompleteClick = { onCompleteCycleToday(item.entity.id) },
+                    onUndoClick = { onUndoCycleCompletion(item.entity.id) },
                     onEditClick = { onEditCycleClick(item.entity) },
                     onArchiveClick = { onArchiveCycleClick(item.entity) },
                     onDeleteClick = { onDeleteCycleClick(item.entity) },
@@ -363,6 +368,7 @@ private fun urgencyColor(urgency: CycleUrgency, isDark: Boolean): Color {
 private fun CycleTaskCard(
     item: CycleItemUi,
     onCompleteClick: () -> Unit,
+    onUndoClick: () -> Boolean,
     onEditClick: () -> Unit,
     onArchiveClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -374,6 +380,14 @@ private fun CycleTaskCard(
     val context = LocalContext.current
     val view = LocalView.current
     var showMenu by remember { mutableStateOf(false) }
+    var inlineFeedback by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(inlineFeedback) {
+        if (inlineFeedback != null) {
+            delay(1400L)
+            inlineFeedback = null
+        }
+    }
 
     val ringColor by animateColorAsState(
         targetValue = urgencyColor(item.urgency, style.isDark),
@@ -558,27 +572,62 @@ private fun CycleTaskCard(
                     }
                 }
 
-                // 1-tap complete & reset from today
-                Surface(
-                    shape = CircleShape,
-                    color = ringColor.copy(alpha = 0.16f),
-                    border = BorderStroke(1.5.dp, ringColor),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .clickable {
-                            HapticEngine.heavyClick(context, style.hapticsEnabled, view)
-                            onCompleteClick()
-                        }
-                        .testTag("cycle_complete_${item.entity.id}"),
+                // 1-tap complete & reset from today; long-press to undo previous completion
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = "Completar y reiniciar ciclo",
-                            tint = ringColor,
-                            modifier = Modifier.size(22.dp),
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = ringColor.copy(alpha = 0.16f),
+                        border = BorderStroke(1.5.dp, ringColor),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = {
+                                    HapticEngine.heavyClick(context, style.hapticsEnabled, view)
+                                    onCompleteClick()
+                                },
+                                onLongClick = {
+                                    val undone = onUndoClick()
+                                    if (undone) {
+                                        HapticEngine.doublePulse(context, style.hapticsEnabled, view)
+                                        inlineFeedback = "Deshecho"
+                                    } else {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        inlineFeedback = "Sin cambios"
+                                    }
+                                },
+                            )
+                            .testTag("cycle_complete_${item.entity.id}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Completar y reiniciar ciclo (mantener para deshacer)",
+                                tint = ringColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                    AnimatedVisibility(visible = inlineFeedback != null) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.testTag("cycle_undo_badge_${item.entity.id}"),
+                        ) {
+                            Text(
+                                text = inlineFeedback.orEmpty(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
                     }
                 }
             }

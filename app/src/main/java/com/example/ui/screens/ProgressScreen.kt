@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -35,6 +37,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +79,8 @@ fun ProgressScreen(
     onSelectFilterCalendar: (Long?) -> Unit,
     onSelectRange: (ProgressRange) -> Unit,
     onSelectProgressYear: (Int) -> Unit = {},
+    onStepProgressYear: (Int) -> Unit = { delta -> onSelectProgressYear(uiState.selectedProgressYear + delta) },
+    onSetHeatmapVisibleWeeks: (Int) -> Unit = {},
     onOpenDaySheet: (Long) -> Unit,
     onDismissHint: () -> Unit,
     onExitDemoMode: () -> Unit,
@@ -141,25 +146,55 @@ fun ProgressScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                     )
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        items(uiState.availableYears) { year ->
-                            FilterChip(
-                                selected = uiState.selectedProgressYear == year,
-                                onClick = {
-                                    HapticEngine.click(context, style.hapticsEnabled, view)
-                                    onSelectProgressYear(year)
-                                },
-                                label = {
-                                    Text(
-                                        text = "$year",
-                                        fontWeight = if (uiState.selectedProgressYear == year) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                },
-                                modifier = Modifier.testTag("year_chip_$year"),
+                        IconButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onStepProgressYear(-1)
+                            },
+                            modifier = Modifier.testTag("prev_year_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Año anterior",
+                            )
+                        }
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            items(uiState.availableYears) { year ->
+                                FilterChip(
+                                    selected = uiState.selectedProgressYear == year,
+                                    onClick = {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        onSelectProgressYear(year)
+                                    },
+                                    label = {
+                                        Text(
+                                            text = "$year",
+                                            fontWeight = if (uiState.selectedProgressYear == year) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("year_chip_$year"),
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onStepProgressYear(1)
+                            },
+                            modifier = Modifier.testTag("next_year_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Año siguiente",
                             )
                         }
                     }
@@ -250,6 +285,8 @@ fun ProgressScreen(
                 notedDays = uiState.dailyNotes.keys,
                 dailyNotes = uiState.dailyNotes,
                 subtitleText = "Año ${uiState.selectedProgressYear}",
+                visibleWeeks = uiState.appearance.heatmapVisibleWeeks,
+                onVisibleWeeksChange = onSetHeatmapVisibleWeeks,
                 onOpenDaySheet = onOpenDaySheet,
                 onShareImage = {
                     SummaryImageExporter.shareHeatmapSummary(
@@ -339,6 +376,7 @@ fun ProgressScreen(
     if (showRewindDialog) {
         RewindDialog(
             rewind = uiState.rewindSummary,
+            onStepYear = onStepProgressYear,
             onDismiss = { showRewindDialog = false },
         )
     }

@@ -33,15 +33,20 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.BorderStyle
+import androidx.compose.material.icons.rounded.BubbleChart
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Hexagon
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
@@ -52,11 +57,13 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircleOutline
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.ScatterPlot
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material.icons.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.Widgets
@@ -128,6 +135,7 @@ fun SettingsScreen(
     onSetOutlinesEnabled: (Boolean) -> Unit,
     onSetBlurEnabled: (Boolean) -> Unit,
     onSetBackgroundPattern: (BackgroundPattern) -> Unit,
+    onSetPatternIntensity: (Float) -> Unit = {},
     onSetShowGreeting: (Boolean) -> Unit,
     onSetHapticsEnabled: (Boolean) -> Unit,
     onSetWeeklySummaryEnabled: (Boolean) -> Unit = {},
@@ -736,10 +744,17 @@ fun SettingsScreen(
                             }
 
                             val patternOptions = listOf(
-                                Triple(BackgroundPattern.NONE, "Ninguno", Icons.Rounded.Block),
-                                Triple(BackgroundPattern.DOTS, "Puntitos", Icons.Rounded.Grain),
-                                Triple(BackgroundPattern.GRID, "Cuadrícula", Icons.Rounded.GridOn),
-                                Triple(BackgroundPattern.WAVES, "Ondas", Icons.Rounded.Waves),
+                                Triple(BackgroundPattern.NONE, BackgroundPattern.NONE.label, Icons.Rounded.Block),
+                                Triple(BackgroundPattern.DOTS, BackgroundPattern.DOTS.label, Icons.Rounded.Grain),
+                                Triple(BackgroundPattern.GRID, BackgroundPattern.GRID.label, Icons.Rounded.GridOn),
+                                Triple(BackgroundPattern.WAVES, BackgroundPattern.WAVES.label, Icons.Rounded.Waves),
+                                Triple(BackgroundPattern.HEXAGONS, BackgroundPattern.HEXAGONS.label, Icons.Rounded.Hexagon),
+                                Triple(BackgroundPattern.MOSAIC, BackgroundPattern.MOSAIC.label, Icons.Rounded.ViewQuilt),
+                                Triple(BackgroundPattern.CHECKERBOARD, BackgroundPattern.CHECKERBOARD.label, Icons.Rounded.GridView),
+                                Triple(BackgroundPattern.NOISE, BackgroundPattern.NOISE.label, Icons.Rounded.ScatterPlot),
+                                Triple(BackgroundPattern.BOTANICAL, BackgroundPattern.BOTANICAL.label, Icons.Rounded.Eco),
+                                Triple(BackgroundPattern.BLOBS, BackgroundPattern.BLOBS.label, Icons.Rounded.BubbleChart),
+                                Triple(BackgroundPattern.SHAPES, BackgroundPattern.SHAPES.label, Icons.Rounded.Category),
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 patternOptions.chunked(2).forEach { rowItems ->
@@ -761,7 +776,68 @@ fun SettingsScreen(
                                                     .testTag("pattern_${pattern.name.lowercase()}"),
                                             )
                                         }
+                                        if (rowItems.size == 1) {
+                                            Spacer(Modifier.weight(1f))
+                                        }
                                     }
+                                }
+                            }
+
+                            if (uiState.appearance.backgroundPattern != BackgroundPattern.NONE) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Grosor / Visibilidad del patrón",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    ) {
+                                        Text(
+                                            text = "${(uiState.appearance.patternIntensity * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                                Slider(
+                                    value = uiState.appearance.patternIntensity,
+                                    onValueChange = { raw ->
+                                        onSetPatternIntensity(raw.coerceIn(0.15f, 1.0f))
+                                    },
+                                    valueRange = 0.15f..1.0f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("pattern_intensity_slider"),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = "Ultra sutil",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "Marcado",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
@@ -1338,25 +1414,31 @@ private fun LauncherIconPreviewOption(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(bgColor)
-                    .border(
-                        width = 1.dp,
-                        color = heroColor.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(11.dp),
-                    ),
+                    .background(bgColor),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    for (r in 0..2) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            for (c in 0..2) {
-                                val isCenter = r == 1 && c == 1
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(if (isCenter) heroColor else tileColor),
-                                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .border(
+                            width = 1.dp,
+                            color = heroColor.copy(alpha = 0.42f),
+                            shape = CircleShape,
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                        for (r in 0..2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                                for (c in 0..2) {
+                                    val isCenter = r == 1 && c == 1
+                                    Box(
+                                        modifier = Modifier
+                                            .size(if (isCenter) 4.8.dp else 3.6.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isCenter) heroColor else tileColor),
+                                    )
+                                }
                             }
                         }
                     }
