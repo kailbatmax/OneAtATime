@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,37 +33,45 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.ui.MainUiState
 import com.example.ui.ProgressRange
 import com.example.ui.components.AccumulatedHeatmapCard
 import com.example.ui.components.ConcentricRingsCard
 import com.example.ui.components.StackedBarChartCard
 import com.example.ui.theme.HabitPalette
+import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
+import com.example.util.SummaryImageExporter
 
 @Composable
 fun ProgressScreen(
     uiState: MainUiState,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     isExpandedLayout: Boolean = false,
     onSelectFilterCalendar: (Long?) -> Unit,
     onSelectRange: (ProgressRange) -> Unit,
     onOpenDaySheet: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    val style = LocalExpressiveStyle.current
+    val context = LocalContext.current
+    val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
+    val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val maxRef = if (uiState.selectedFilterCalendarId == null) {
         uiState.calendars.size
     } else {
         1
     }
+
+    val bestStreak = uiState.progress.bestOverallStreakDays
+    val streakText = if (bestStreak == 1) "1 día" else "$bestStreak días"
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -73,7 +81,7 @@ fun ProgressScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = stringResource(R.string.progress_title),
+                    text = "Progreso",
                     style = MaterialTheme.typography.headlineMedium,
                 )
 
@@ -85,12 +93,12 @@ fun ProgressScreen(
                             FilterChip(
                                 selected = uiState.selectedFilterCalendarId == null,
                                 onClick = { onSelectFilterCalendar(null) },
-                                label = { Text(stringResource(R.string.filter_all)) },
+                                label = { Text("Todas", maxLines = 1, softWrap = false) },
                                 modifier = Modifier.testTag("filter_chip_all"),
                             )
                         }
                         items(uiState.calendars, key = { it.entity.id }) { item ->
-                            val c = HabitPalette.swatchFor(item.entity.colorIndex).color(isDarkTheme)
+                            val c = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
                             FilterChip(
                                 selected = uiState.selectedFilterCalendarId == item.entity.id,
                                 onClick = { onSelectFilterCalendar(item.entity.id) },
@@ -102,7 +110,14 @@ fun ProgressScreen(
                                             .background(c),
                                     )
                                 },
-                                label = { Text(item.entity.name) },
+                                label = {
+                                    Text(
+                                        text = item.entity.name,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
                                 modifier = Modifier.testTag("filter_chip_${item.entity.id}"),
                             )
                         }
@@ -111,27 +126,45 @@ fun ProgressScreen(
             }
         }
 
+        // Hero Section: Heatmap first
+        item {
+            AccumulatedHeatmapCard(
+                heatmapWeeks = uiState.progress.heatmapWeeks,
+                maxReference = maxRef,
+                onOpenDaySheet = onOpenDaySheet,
+                onShareImage = {
+                    SummaryImageExporter.shareHeatmapSummary(
+                        context = context,
+                        uiState = uiState,
+                        isDark = style.isDark,
+                        primaryArgb = primaryArgb,
+                    )
+                },
+            )
+        }
+
+        // Clean single-line KPI summary row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 KpiMiniCard(
-                    title = stringResource(R.string.kpi_best_streak),
-                    value = "${uiState.progress.bestOverallStreakDays}d",
+                    title = "Mejor racha",
+                    value = streakText,
                     icon = Icons.Rounded.LocalFireDepartment,
                     accent = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 KpiMiniCard(
-                    title = stringResource(R.string.kpi_weekly_goals),
+                    title = "Metas sem.",
                     value = "${uiState.progress.weeklyGoalsMetCount}/${uiState.progress.totalCalendars}",
                     icon = Icons.Rounded.Star,
                     accent = goldAccent,
                     modifier = Modifier.weight(1f),
                 )
                 KpiMiniCard(
-                    title = stringResource(R.string.kpi_total_marks),
+                    title = "Completados",
                     value = "${uiState.progress.totalCompletedMarks}",
                     icon = Icons.Rounded.CheckCircle,
                     accent = MaterialTheme.colorScheme.secondary,
@@ -140,6 +173,7 @@ fun ProgressScreen(
             }
         }
 
+        // Secondary section: Rings & Bars below
         if (isExpandedLayout) {
             item {
                 Row(
@@ -149,14 +183,12 @@ fun ProgressScreen(
                 ) {
                     ConcentricRingsCard(
                         summary = uiState.progress,
-                        isDarkTheme = isDarkTheme,
                         modifier = Modifier.weight(1f),
                     )
                     StackedBarChartCard(
                         bars = uiState.progress.dailyBars,
                         selectedRange = uiState.selectedRange,
                         maxStackReference = maxRef,
-                        isDarkTheme = isDarkTheme,
                         onSelectRange = onSelectRange,
                         modifier = Modifier.weight(1f),
                     )
@@ -164,10 +196,7 @@ fun ProgressScreen(
             }
         } else {
             item {
-                ConcentricRingsCard(
-                    summary = uiState.progress,
-                    isDarkTheme = isDarkTheme,
-                )
+                ConcentricRingsCard(summary = uiState.progress)
             }
 
             item {
@@ -175,23 +204,13 @@ fun ProgressScreen(
                     bars = uiState.progress.dailyBars,
                     selectedRange = uiState.selectedRange,
                     maxStackReference = maxRef,
-                    isDarkTheme = isDarkTheme,
                     onSelectRange = onSelectRange,
                 )
             }
         }
 
         item {
-            AccumulatedHeatmapCard(
-                heatmapWeeks = uiState.progress.heatmapWeeks,
-                maxReference = maxRef,
-                isDarkTheme = isDarkTheme,
-                onOpenDaySheet = onOpenDaySheet,
-            )
-        }
-
-        item {
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(120.dp))
         }
     }
 }
@@ -204,16 +223,21 @@ private fun KpiMiniCard(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalExpressiveStyle.current
     ElevatedCard(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(20.dp)) else Modifier)
+                .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
@@ -224,14 +248,19 @@ private fun KpiMiniCard(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

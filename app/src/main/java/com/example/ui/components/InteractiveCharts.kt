@@ -6,10 +6,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,20 +49,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.ui.DayBarData
 import com.example.ui.HeatmapCellData
 import com.example.ui.ProgressRange
 import com.example.ui.ProgressSummary
 import com.example.ui.theme.HabitPalette
+import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
@@ -70,9 +72,9 @@ import kotlin.math.roundToInt
 @Composable
 fun ConcentricRingsCard(
     summary: ProgressSummary,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalExpressiveStyle.current
     var selectedRing by remember { mutableIntStateOf(0) }
 
     val animToday by animateFloatAsState(
@@ -93,19 +95,15 @@ fun ConcentricRingsCard(
 
     val ringColors = listOf(
         MaterialTheme.colorScheme.primary,
-        if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight,
+        if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight,
         MaterialTheme.colorScheme.secondary,
     )
     val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
 
-    val ringLabels = listOf(
-        stringResource(R.string.ring_today),
-        stringResource(R.string.ring_weekly_goals),
-        stringResource(R.string.ring_consistency),
-    )
+    val ringLabels = listOf("Hoy", "Metas sem.", "Mes")
     val ringDetails = listOf(
-        "${summary.todayCompletedCount}/${summary.totalCalendars} actividades hoy (${(summary.todayRatio * 100).roundToInt()}%)",
-        "${summary.weeklyGoalsMetCount}/${summary.totalCalendars} metas semanales logradas (${(summary.weeklyGoalsRatio * 100).roundToInt()}%)",
+        "${summary.todayCompletedCount}/${summary.totalCalendars} hábitos hoy (${(summary.todayRatio * 100).roundToInt()}%)",
+        "${summary.weeklyGoalsMetCount}/${summary.totalCalendars} metas semanales (${(summary.weeklyGoalsRatio * 100).roundToInt()}%)",
         "${(summary.monthConsistencyRatio * 100).roundToInt()}% de días del mes con actividad",
     )
 
@@ -115,15 +113,21 @@ fun ConcentricRingsCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = stringResource(R.string.rings_card_title),
+                text = "Anillos de cumplimiento",
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false,
             )
 
             Row(
@@ -133,7 +137,7 @@ fun ConcentricRingsCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(164.dp)
+                        .size(152.dp)
                         .testTag("concentric_rings_canvas"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -157,11 +161,7 @@ fun ConcentricRingsCard(
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val maxRadius = min(size.width, size.height) / 2f
                         val baseStroke = maxRadius * 0.14f
-                        val radii = listOf(
-                            maxRadius * 0.86f,
-                            maxRadius * 0.62f,
-                            maxRadius * 0.38f,
-                        )
+                        val radii = listOf(maxRadius * 0.86f, maxRadius * 0.62f, maxRadius * 0.38f)
                         val progressValues = listOf(animToday, animWeekly, animMonth)
 
                         radii.forEachIndexed { idx, radius ->
@@ -198,6 +198,8 @@ fun ConcentricRingsCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = ringColors[selectedRing],
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
 
@@ -234,6 +236,7 @@ fun ConcentricRingsCard(
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -244,13 +247,19 @@ fun ConcentricRingsCard(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = pctValue,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = ringColors[idx],
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
@@ -282,15 +291,15 @@ fun StackedBarChartCard(
     bars: List<DayBarData>,
     selectedRange: ProgressRange,
     maxStackReference: Int,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onSelectRange: (ProgressRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalExpressiveStyle.current
     var selectedBarIndex by remember(bars) {
         mutableIntStateOf((bars.size - 1).coerceAtLeast(0))
     }
 
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val guideLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     val selectedHighlight = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
     val emptyBarColor = MaterialTheme.colorScheme.surfaceContainerHighest
@@ -305,34 +314,34 @@ fun StackedBarChartCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.bars_card_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            Text(
+                text = "Actividad diaria acumulada",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false,
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val options = listOf(
-                    ProgressRange.DAYS_7 to R.string.range_7_days,
-                    ProgressRange.DAYS_14 to R.string.range_14_days,
-                    ProgressRange.DAYS_30 to R.string.range_30_days,
+                    ProgressRange.DAYS_7 to "7 días",
+                    ProgressRange.DAYS_14 to "14 días",
+                    ProgressRange.DAYS_30 to "30 días",
                 )
-                options.forEach { (range, labelRes) ->
+                options.forEach { (range, label) ->
                     FilterChip(
                         selected = selectedRange == range,
                         onClick = { onSelectRange(range) },
-                        label = { Text(stringResource(labelRes)) },
+                        label = { Text(label, maxLines = 1, softWrap = false) },
                         modifier = Modifier.testTag("bar_range_${range.days}"),
                     )
                 }
@@ -350,7 +359,7 @@ fun StackedBarChartCard(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(168.dp)
+                        .height(160.dp)
                         .testTag("stacked_bar_chart_canvas"),
                 ) {
                     Canvas(
@@ -383,7 +392,6 @@ fun StackedBarChartCard(
                         val topReserve = 18.dp.toPx()
                         val chartHeight = (size.height - topReserve).coerceAtLeast(1f)
 
-                        // Subtle horizontal baseline & midpoint line
                         drawLine(
                             color = guideLineColor,
                             start = Offset(0f, size.height - 1f),
@@ -410,7 +418,6 @@ fun StackedBarChartCard(
                                 )
                             }
 
-                            // Gold indicator dot if weekly goals were met in that bar's week
                             if (bar.weeklyGoalsMetInWeek > 0) {
                                 drawCircle(
                                     color = if (bar.weeklyGoalsMetInWeek >= 2) goldAccent else goldAccent.copy(alpha = 0.55f),
@@ -434,7 +441,7 @@ fun StackedBarChartCard(
                                 val segHeight = ((totalH - segGap * (list.size - 1)) / list.size).coerceAtLeast(4.dp.toPx())
                                 var currentBottom = size.height
                                 list.forEach { cal ->
-                                    val color = HabitPalette.swatchFor(cal.colorIndex).color(isDarkTheme)
+                                    val color = HabitPalette.swatchFor(cal.colorIndex).color(style.isDark)
                                     val topY = (currentBottom - segHeight).coerceAtLeast(topReserve)
                                     drawRoundRect(
                                         color = color,
@@ -449,7 +456,6 @@ fun StackedBarChartCard(
                     }
                 }
 
-                // Selected day tooltip card
                 val selectedBar = bars.getOrNull(selectedBarIndex)
                 if (selectedBar != null) {
                     Surface(
@@ -469,11 +475,15 @@ fun StackedBarChartCard(
                                 Text(
                                     text = DateHelper.formatFullDate(selectedBar.epochDay),
                                     style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 Text(
                                     text = "${selectedBar.completedCalendars.size} completadas",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             if (selectedBar.completedCalendars.isEmpty()) {
@@ -488,7 +498,7 @@ fun StackedBarChartCard(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     selectedBar.completedCalendars.forEach { cal ->
-                                        val c = HabitPalette.swatchFor(cal.colorIndex).color(isDarkTheme)
+                                        val c = HabitPalette.swatchFor(cal.colorIndex).color(style.isDark)
                                         Surface(
                                             shape = RoundedCornerShape(50),
                                             color = c.copy(alpha = 0.16f),
@@ -508,6 +518,8 @@ fun StackedBarChartCard(
                                                     text = cal.name,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = c,
+                                                    maxLines = 1,
+                                                    softWrap = false,
                                                 )
                                             }
                                         }
@@ -527,14 +539,15 @@ fun StackedBarChartCard(
 fun AccumulatedHeatmapCard(
     heatmapWeeks: List<List<HeatmapCellData>>,
     maxReference: Int,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onOpenDaySheet: (Long) -> Unit,
+    onShareImage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalExpressiveStyle.current
     var selectedCell by remember(heatmapWeeks) {
         mutableStateOf(heatmapWeeks.lastOrNull()?.lastOrNull())
     }
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
     val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val baseAccent = MaterialTheme.colorScheme.primary
     val selectedBorderColor = MaterialTheme.colorScheme.onSurface
@@ -542,14 +555,18 @@ fun AccumulatedHeatmapCard(
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 2.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(26.dp)) else Modifier)
+                .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -557,20 +574,35 @@ fun AccumulatedHeatmapCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.heatmap_card_title),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Mapa de calor",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Text(
+                        text = "Últimas 12 semanas",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+
+                // Single-line "Menos ... Más" legend
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.heatmap_less),
+                        text = "Menos",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                    listOf(0.15f, 0.4f, 0.7f, 1f).forEach { alpha ->
+                    listOf(0.18f, 0.42f, 0.72f, 1f).forEach { alpha ->
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
@@ -579,9 +611,11 @@ fun AccumulatedHeatmapCard(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.heatmap_more),
+                        text = "Más",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -627,14 +661,17 @@ fun AccumulatedHeatmapCard(
 
                             week.forEachIndexed { rowIdx, cell ->
                                 val yTop = topHeader + rowIdx * rowH + (rowH - cellSize) / 2f
+                                val ratioSum = cell.totalRatioSum
                                 val count = cell.completedCalendars.size
                                 val fillColor = when {
-                                    count == 0 -> emptyColor
-                                    count == 1 -> HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
-                                        .color(isDarkTheme)
-                                        .copy(alpha = 0.55f)
+                                    ratioSum <= 0f -> emptyColor
+                                    count <= 1 && cell.completedCalendars.isNotEmpty() -> {
+                                        HabitPalette.swatchFor(cell.completedCalendars.first().colorIndex)
+                                            .color(style.isDark)
+                                            .copy(alpha = 0.35f + 0.65f * ratioSum.coerceIn(0f, 1f))
+                                    }
                                     else -> {
-                                        val ratio = (count.toFloat() / maxCount).coerceIn(0.35f, 1f)
+                                        val ratio = (ratioSum / maxCount.toFloat()).coerceIn(0.35f, 1f)
                                         if (cell.weeklyGoalsMetInWeek >= 2) {
                                             goldAccent.copy(alpha = 0.55f + 0.45f * ratio)
                                         } else {
@@ -686,6 +723,8 @@ fun AccumulatedHeatmapCard(
                                 Text(
                                     text = DateHelper.formatFullDate(cell.epochDay),
                                     style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 if (cell.weeklyGoalsMetInWeek > 0) {
                                     Row(
@@ -699,9 +738,12 @@ fun AccumulatedHeatmapCard(
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Text(
-                                            text = stringResource(R.string.weekly_goals_met_count, cell.weeklyGoalsMetInWeek),
+                                            text = "${cell.weeklyGoalsMetInWeek}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = goldAccent,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
@@ -709,7 +751,7 @@ fun AccumulatedHeatmapCard(
 
                             if (cell.completedCalendars.isEmpty()) {
                                 Text(
-                                    text = "Toca aquí para marcar actividades en esta fecha",
+                                    text = "Toca aquí para marcar o ajustar esta fecha",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -719,7 +761,7 @@ fun AccumulatedHeatmapCard(
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     cell.completedCalendars.forEach { cal ->
-                                        val c = HabitPalette.swatchFor(cal.colorIndex).color(isDarkTheme)
+                                        val c = HabitPalette.swatchFor(cal.colorIndex).color(style.isDark)
                                         Surface(
                                             shape = RoundedCornerShape(50),
                                             color = c.copy(alpha = 0.16f),
@@ -728,6 +770,8 @@ fun AccumulatedHeatmapCard(
                                                 text = cal.name,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = c,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                             )
                                         }
@@ -737,6 +781,26 @@ fun AccumulatedHeatmapCard(
                         }
                     }
                 }
+            }
+
+            FilledTonalButton(
+                onClick = onShareImage,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("share_progress_image_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Share,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Guardar / Compartir imagen",
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

@@ -1,29 +1,37 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,10 +39,14 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -52,14 +64,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.R
+import androidx.compose.ui.unit.sp
 import com.example.data.local.ActivityCalendarEntity
+import com.example.data.local.HabitMode
 import com.example.ui.CalendarItemUi
 import com.example.ui.theme.HabitPalette
+import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
@@ -68,37 +82,124 @@ import com.example.util.DateHelper
 @Composable
 fun CreateEditActivitySheet(
     editingCalendar: ActivityCalendarEntity?,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onDismiss: () -> Unit,
-    onSave: (name: String, iconKey: String, colorIndex: Int, weeklyGoalDays: Int, showInWidget: Boolean) -> Unit,
+    onSave: (
+        name: String,
+        subtitle: String,
+        iconKey: String,
+        emoji: String?,
+        colorIndex: Int,
+        weeklyGoalDays: Int,
+        habitMode: HabitMode,
+        dailyGoalCount: Int,
+        showInWidget: Boolean,
+    ) -> Unit,
     onDelete: ((Long) -> Unit)? = null,
 ) {
+    val style = LocalExpressiveStyle.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     var name by remember(editingCalendar) { mutableStateOf(editingCalendar?.name ?: "") }
+    var subtitle by remember(editingCalendar) { mutableStateOf(editingCalendar?.subtitle ?: "") }
     var nameError by remember { mutableStateOf(false) }
     var selectedIconKey by remember(editingCalendar) { mutableStateOf(editingCalendar?.iconKey ?: "fitness") }
+    var useEmoji by remember(editingCalendar) { mutableStateOf(!editingCalendar?.emoji.isNullOrBlank()) }
+    var selectedEmoji by remember(editingCalendar) { mutableStateOf(editingCalendar?.emoji ?: "🏋️") }
     var selectedColorIndex by remember(editingCalendar) { mutableIntStateOf(editingCalendar?.colorIndex ?: 0) }
     var weeklyGoalDays by remember(editingCalendar) { mutableIntStateOf(editingCalendar?.weeklyGoalDays ?: 4) }
+    var habitMode by remember(editingCalendar) {
+        mutableStateOf(
+            if (editingCalendar?.isCounterMode == true) HabitMode.COUNTER else HabitMode.SIMPLE,
+        )
+    }
+    var dailyGoalText by remember(editingCalendar) {
+        mutableStateOf((editingCalendar?.dailyGoalCount ?: 8).coerceAtLeast(2).toString())
+    }
     var showInWidget by remember(editingCalendar) { mutableStateOf(editingCalendar?.showInWidget ?: true) }
+
+    val scrollState = rememberScrollState()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = stringResource(
-                    if (editingCalendar == null) R.string.new_activity else R.string.edit_activity,
-                ),
+                text = if (editingCalendar == null) "Nueva actividad" else "Editar actividad",
                 style = MaterialTheme.typography.headlineSmall,
             )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+
+            // Offline Quick Templates (when creating)
+            if (editingCalendar == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Plantillas sugeridas",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(end = 8.dp),
+                        modifier = Modifier.testTag("templates_row"),
+                    ) {
+                        items(HabitIcons.templates) { tpl ->
+                            val tplColor = HabitPalette.swatchFor(tpl.colorIndex).color(style.isDark)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = tplColor.copy(alpha = 0.13f),
+                                border = BorderStroke(1.dp, tplColor.copy(alpha = 0.38f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        name = tpl.name
+                                        subtitle = tpl.subtitle
+                                        selectedIconKey = tpl.iconKey
+                                        selectedEmoji = tpl.emoji
+                                        useEmoji = true
+                                        selectedColorIndex = tpl.colorIndex
+                                        habitMode = tpl.habitMode
+                                        dailyGoalText = tpl.dailyGoalCount.coerceAtLeast(2).toString()
+                                        weeklyGoalDays = tpl.weeklyGoalDays
+                                        nameError = false
+                                    }
+                                    .testTag("template_chip_${tpl.iconKey}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(text = tpl.emoji, fontSize = 16.sp)
+                                    Text(
+                                        text = tpl.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = name,
@@ -106,12 +207,12 @@ fun CreateEditActivitySheet(
                     name = it
                     if (nameError && it.isNotBlank()) nameError = false
                 },
-                label = { Text(stringResource(R.string.activity_name_label)) },
-                placeholder = { Text(stringResource(R.string.activity_name_placeholder)) },
+                label = { Text("Nombre de la actividad") },
+                placeholder = { Text("Ej. Ir al gym, Tomar agua, Leer") },
                 singleLine = true,
                 isError = nameError,
                 supportingText = if (nameError) {
-                    { Text(stringResource(R.string.activity_name_error)) }
+                    { Text("Escribe un nombre para la actividad") }
                 } else {
                     null
                 },
@@ -120,84 +221,256 @@ fun CreateEditActivitySheet(
                     .testTag("activity_name_input"),
             )
 
-            Text(
-                text = stringResource(R.string.choose_icon),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            OutlinedTextField(
+                value = subtitle,
+                onValueChange = { if (it.length <= 48) subtitle = it },
+                label = { Text("Subtítulo opcional") },
+                placeholder = { Text("Ej. 8 vasos al día, 20 páginas") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("activity_subtitle_input"),
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                HabitIcons.options.forEach { option ->
-                    val selected = option.key == selectedIconKey
-                    val swatch = HabitPalette.swatchFor(selectedColorIndex).color(isDarkTheme)
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) swatch.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, swatch) else null,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(role = Role.RadioButton) { selectedIconKey = option.key }
-                            .testTag("icon_option_${option.key}"),
+
+            // Habit Mode Selector: Simple vs Counter
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Modo de registro",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = habitMode == HabitMode.SIMPLE,
+                        onClick = { habitMode = HabitMode.SIMPLE },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        modifier = Modifier.testTag("mode_simple_btn"),
                     ) {
+                        Text("Simple (Sí / No)", maxLines = 1, softWrap = false)
+                    }
+                    SegmentedButton(
+                        selected = habitMode == HabitMode.COUNTER,
+                        onClick = { habitMode = HabitMode.COUNTER },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        modifier = Modifier.testTag("mode_counter_btn"),
+                    ) {
+                        Text("Contador (+ / -)", maxLines = 1, softWrap = false)
+                    }
+                }
+
+                if (habitMode == HabitMode.COUNTER) {
+                    val accent = HabitPalette.swatchFor(selectedColorIndex).color(style.isDark)
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = style.cardBorder(),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Meta diaria numérica",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                OutlinedTextField(
+                                    value = dailyGoalText,
+                                    onValueChange = { raw ->
+                                        val digits = raw.filter { it.isDigit() }.take(3)
+                                        dailyGoalText = digits
+                                    },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier
+                                        .width(92.dp)
+                                        .testTag("daily_goal_count_input"),
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(3, 5, 8, 10, 20).forEach { preset ->
+                                    val selected = dailyGoalText.toIntOrNull() == preset
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = { dailyGoalText = preset.toString() },
+                                        label = {
+                                            Text(
+                                                text = "$preset",
+                                                color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Icon OR Custom Emoji selector
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Símbolo",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SingleChoiceSegmentedButtonRow {
+                        SegmentedButton(
+                            selected = !useEmoji,
+                            onClick = { useEmoji = false },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        ) {
+                            Text("Ícono", maxLines = 1, softWrap = false)
+                        }
+                        SegmentedButton(
+                            selected = useEmoji,
+                            onClick = { useEmoji = true },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        ) {
+                            Text("Emoji", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+
+                val accent = HabitPalette.swatchFor(selectedColorIndex).color(style.isDark)
+                if (useEmoji) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = selectedEmoji,
+                            onValueChange = { value ->
+                                if (value.length <= 4) selectedEmoji = value
+                            },
+                            label = { Text("Emoji") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .width(110.dp)
+                                .testTag("custom_emoji_input"),
+                        )
+                        Text(
+                            text = "Elige uno o escribe cualquier emoji de tu teclado",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HabitIcons.quickEmojis.forEach { emojiOption ->
+                            val selected = selectedEmoji == emojiOption
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = if (selected) BorderStroke(2.dp, accent) else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { selectedEmoji = emojiOption },
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(text = emojiOption, fontSize = 20.sp)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HabitIcons.options.forEach { option ->
+                            val selected = option.key == selectedIconKey
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = if (selected) BorderStroke(2.dp, accent) else null,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(role = Role.RadioButton) { selectedIconKey = option.key }
+                                    .testTag("icon_option_${option.key}"),
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = option.icon,
+                                        contentDescription = option.label,
+                                        tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Expanded 16-color harmonic grid
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Color del calendario",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HabitPalette.swatches.forEach { swatch ->
+                        val selected = swatch.index == selectedColorIndex
+                        val swatchColor = swatch.color(style.isDark)
                         Box(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .clickable(role = Role.RadioButton) { selectedColorIndex = swatch.index }
+                                .testTag("color_option_${swatch.index}"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = option.icon,
-                                contentDescription = option.label,
-                                tint = if (selected) swatch else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(22.dp),
-                            )
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = swatch.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            Text(
-                text = stringResource(R.string.choose_color),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                HabitPalette.swatches.forEach { swatch ->
-                    val selected = swatch.index == selectedColorIndex
-                    val swatchColor = swatch.color(isDarkTheme)
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(swatchColor)
-                            .then(
-                                if (selected) {
-                                    Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .clickable(role = Role.RadioButton) { selectedColorIndex = swatch.index }
-                            .testTag("color_option_${swatch.index}"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (selected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = swatch.label,
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-
+            // Weekly Goal
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -205,14 +478,16 @@ fun CreateEditActivitySheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.weekly_goal_label),
+                        text = "Meta semanal",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = stringResource(R.string.weekly_goal_days_format, weeklyGoalDays),
+                        text = "$weeklyGoalDays/7",
                         style = MaterialTheme.typography.labelLarge,
-                        color = HabitPalette.swatchFor(selectedColorIndex).color(isDarkTheme),
+                        color = HabitPalette.swatchFor(selectedColorIndex).color(style.isDark),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 Row(
@@ -220,11 +495,10 @@ fun CreateEditActivitySheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     (1..7).forEach { goal ->
-                        val selected = goal == weeklyGoalDays
                         FilterChip(
-                            selected = selected,
+                            selected = goal == weeklyGoalDays,
                             onClick = { weeklyGoalDays = goal },
-                            label = { Text("$goal") },
+                            label = { Text("$goal", maxLines = 1, softWrap = false) },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("weekly_goal_chip_$goal"),
@@ -236,6 +510,7 @@ fun CreateEditActivitySheet(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = style.cardBorder(),
             ) {
                 Row(
                     modifier = Modifier
@@ -247,11 +522,11 @@ fun CreateEditActivitySheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.show_in_widget_label),
+                            text = "Mostrar en el widget",
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            text = stringResource(R.string.show_in_widget_hint),
+                            text = "Destaca hasta 3 actividades en tu pantalla de inicio",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -262,34 +537,6 @@ fun CreateEditActivitySheet(
                         onCheckedChange = { showInWidget = it },
                         modifier = Modifier.testTag("show_in_widget_switch"),
                     )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("cancel_activity_button"),
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
-                Button(
-                    onClick = {
-                        if (name.isBlank()) {
-                            nameError = true
-                        } else {
-                            onSave(name.trim(), selectedIconKey, selectedColorIndex, weeklyGoalDays, showInWidget)
-                        }
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("save_activity_button"),
-                ) {
-                    Text(stringResource(R.string.save_activity))
                 }
             }
 
@@ -310,7 +557,49 @@ fun CreateEditActivitySheet(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.delete_activity))
+                    Text("Eliminar actividad")
+                }
+            }
+            } // end inner verticalScroll
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("cancel_activity_button"),
+                ) {
+                    Text("Cancelar")
+                }
+                Button(
+                    onClick = {
+                        if (name.isBlank()) {
+                            nameError = true
+                        } else {
+                            val parsedDaily = (dailyGoalText.toIntOrNull() ?: 8).coerceIn(2, 999)
+                            onSave(
+                                name.trim(),
+                                subtitle.trim(),
+                                selectedIconKey,
+                                if (useEmoji) selectedEmoji.trim().ifEmpty { null } else null,
+                                selectedColorIndex,
+                                weeklyGoalDays,
+                                habitMode,
+                                if (habitMode == HabitMode.COUNTER) parsedDaily else 1,
+                                showInWidget,
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("save_activity_button"),
+                ) {
+                    Text("Guardar")
                 }
             }
         }
@@ -323,12 +612,13 @@ fun DayQuickToggleSheet(
     epochDay: Long,
     calendars: List<CalendarItemUi>,
     weeklyMetInWeek: List<ActivityCalendarEntity>,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
     onToggleDay: (calendarId: Long, epochDay: Long) -> Unit,
+    onAdjustCounter: (calendarId: Long, epochDay: Long, delta: Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val style = LocalExpressiveStyle.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    val goldAccent = if (style.isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -337,8 +627,10 @@ fun DayQuickToggleSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp),
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -346,13 +638,13 @@ fun DayQuickToggleSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = DateHelper.formatFullDate(epochDay),
                         style = MaterialTheme.typography.headlineSmall,
                     )
                     Text(
-                        text = stringResource(R.string.day_sheet_subtitle),
+                        text = "Marca o ajusta tu avance en esta fecha",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -374,21 +666,22 @@ fun DayQuickToggleSheet(
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = stringResource(R.string.weekly_goals_met_count, weeklyMetInWeek.size),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${weeklyMetInWeek.size}",
+                                style = MaterialTheme.typography.labelMedium,
                                 color = goldAccent,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
-
             calendars.forEach { item ->
-                val completed = epochDay in item.completedDays
-                val swatchColor = HabitPalette.swatchFor(item.entity.colorIndex).color(isDarkTheme)
+                val count = item.countOn(epochDay)
+                val completed = item.isCompletedOn(epochDay)
+                val swatchColor = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
                 val bgColor by animateColorAsState(
                     targetValue = if (completed) {
                         swatchColor.copy(alpha = 0.16f)
@@ -401,76 +694,123 @@ fun DayQuickToggleSheet(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = bgColor,
-                    border = if (completed) {
-                        androidx.compose.foundation.BorderStroke(1.5.dp, swatchColor)
-                    } else {
-                        null
-                    },
+                    border = if (completed) BorderStroke(1.5.dp, swatchColor) else style.cardBorder(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .clickable { onToggleDay(item.entity.id, epochDay) }
+                        .then(
+                            if (!item.entity.isCounterMode) {
+                                Modifier.clickable { onToggleDay(item.entity.id, epochDay) }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .testTag("day_sheet_toggle_${item.entity.id}"),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(swatchColor.copy(alpha = 0.18f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = HabitIcons.iconFor(item.entity.iconKey),
-                                    contentDescription = null,
-                                    tint = swatchColor,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+                            HabitBadge(entity = item.entity, accent = swatchColor)
                             Column {
                                 Text(
                                     text = item.entity.name,
                                     style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
                                 )
-                                Text(
-                                    text = "${item.currentWeekCount}/${item.entity.weeklyGoalDays} esta semana",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (item.entity.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = item.entity.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
 
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (completed) swatchColor else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (completed) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = stringResource(R.string.completed_badge),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp),
+                        if (item.entity.isCounterMode) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                IconButton(
+                                    onClick = { onAdjustCounter(item.entity.id, epochDay, -1) },
+                                    enabled = count > 0,
+                                ) {
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Restar")
+                                }
+                                Text(
+                                    text = "$count/${item.entity.dailyGoalCount}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (completed) swatchColor else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
+                                IconButton(
+                                    onClick = { onAdjustCounter(item.entity.id, epochDay, 1) },
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = "Sumar")
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (completed) swatchColor else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (completed) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Completado",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun HabitBadge(
+    entity: ActivityCalendarEntity,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(accent.copy(alpha = 0.16f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        val emoji = entity.emoji
+        if (!emoji.isNullOrBlank()) {
+            Text(text = emoji, fontSize = 20.sp)
+        } else {
+            Icon(
+                imageVector = HabitIcons.iconFor(entity.iconKey),
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

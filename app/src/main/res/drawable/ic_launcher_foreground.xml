@@ -1,8 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/ic_one_at_a_time_fg_1797578528854"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle outer ring framing the 3x3 habit grid within the 66% safe zone -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,23 A31,31 0 1,1 53.99,23 Z"
+        android:strokeAlpha="0.22"
+        android:strokeColor="#34D399"
+        android:strokeWidth="1.8" />
+
+    <!-- Row 1: (31,31), (48,31), (65,31) size 12x12, r=3 -->
+    <path
+        android:fillColor="#1F4E46"
+        android:pathData="M34,31 L40,31 Q43,31 43,34 L43,40 Q43,43 40,43 L34,43 Q31,43 31,40 L31,34 Q31,31 34,31 Z" />
+    <path
+        android:fillColor="#2D7A68"
+        android:pathData="M51,31 L57,31 Q60,31 60,34 L60,40 Q60,43 57,43 L51,43 Q48,43 48,40 L48,34 Q48,31 51,31 Z" />
+    <path
+        android:fillColor="#1B3044"
+        android:pathData="M68,31 L74,31 Q77,31 77,34 L77,40 Q77,43 74,43 L68,43 Q65,43 65,40 L65,34 Q65,31 68,31 Z" />
+
+    <!-- Row 2: (31,48), Center hero (47,47 size 14x14), (65,48) -->
+    <path
+        android:fillColor="#2D7A68"
+        android:pathData="M34,48 L40,48 Q43,48 43,51 L43,57 Q43,60 40,60 L34,60 Q31,60 31,57 L31,51 Q31,48 34,48 Z" />
+    <path
+        android:fillColor="#1F4E46"
+        android:pathData="M68,48 L74,48 Q77,48 77,51 L77,57 Q77,60 74,60 L68,60 Q65,60 65,57 L65,51 Q65,48 68,48 Z" />
+
+    <!-- Row 3: (31,65), (48,65), (65,65) -->
+    <path
+        android:fillColor="#1B3044"
+        android:pathData="M34,65 L40,65 Q43,65 43,68 L43,74 Q43,77 40,77 L34,77 Q31,77 31,74 L31,68 Q31,65 34,65 Z" />
+    <path
+        android:fillColor="#2D7A68"
+        android:pathData="M51,65 L57,65 Q60,65 60,68 L60,74 Q60,77 57,77 L51,77 Q48,77 48,74 L48,68 Q48,65 51,65 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:fillAlpha="0.55"
+        android:pathData="M68,65 L74,65 Q77,65 77,68 L77,74 Q77,77 74,77 L68,77 Q65,77 65,74 L65,68 Q65,65 68,65 Z" />
+
+    <!-- Center focal "One at a time" tile (47,47 -> 61,61) with crisp dark checkmark -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M50.5,47 L57.5,47 Q61,47 61,50.5 L61,57.5 Q61,61 57.5,61 L50.5,61 Q47,61 47,57.5 L47,50.5 Q47,47 50.5,47 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M50.5,54.2 L53,56.8 L57.8,51.4"
+        android:strokeColor="#0B1320"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.1" />
+</vector>

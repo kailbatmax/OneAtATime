@@ -1,14 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,9 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -43,8 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,10 +62,12 @@ import com.example.R
 import com.example.data.local.ActivityCalendarEntity
 import com.example.ui.CalendarItemUi
 import com.example.ui.theme.HabitPalette
+import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
 import com.example.util.YearMonthKey
+import kotlin.math.min
 
 @Composable
 fun MonthSelectorHeader(
@@ -93,6 +102,8 @@ fun MonthSelectorHeader(
             Text(
                 text = DateHelper.formatMonthYear(selectedMonth),
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
@@ -110,19 +121,251 @@ fun MonthSelectorHeader(
 }
 
 @Composable
-fun AccumulatedMonthCalendarCard(
-    selectedMonth: YearMonthKey,
-    todayEpochDay: Long,
-    calendars: List<CalendarItemUi>,
-    calendarsByDay: Map<Long, List<ActivityCalendarEntity>>,
-    weeklyGoalsMetByWeekStart: Map<Long, List<ActivityCalendarEntity>>,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
-    onDayClick: (Long) -> Unit,
+fun WeeklyCompactSegments(
+    completedCount: Int,
+    weeklyGoal: Int,
+    accent: Color,
+    isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val weeks = DateHelper.monthCalendarWeeks(selectedMonth)
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
-    val totalCalendars = calendars.size.coerceAtLeast(1)
+    val goldAccent = if (isDark) WeeklyGoldAccentDark else WeeklyGoldAccentLight
+    val goalMet = completedCount >= weeklyGoal
+    val activeColor = if (goalMet) goldAccent else accent
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(weeklyGoal.coerceIn(1, 7)) { idx ->
+                val filled = idx < completedCount
+                Box(
+                    modifier = Modifier
+                        .size(width = 11.dp, height = 6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(
+                            if (filled) activeColor else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                )
+            }
+        }
+        Text(
+            text = "$completedCount/$weeklyGoal",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (goalMet) goldAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+fun HabitCardHeader(
+    item: CalendarItemUi,
+    todayEpochDay: Long,
+    onToggleToday: () -> Unit,
+    onAdjustTodayCounter: (Int) -> Unit,
+    onEditClick: (ActivityCalendarEntity) -> Unit,
+) {
+    val style = LocalExpressiveStyle.current
+    val haptics = LocalHapticFeedback.current
+    val accent = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
+
+    fun fireHaptic() {
+        if (style.hapticsEnabled) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { onEditClick(item.entity) },
+        ) {
+            HabitBadge(entity = item.entity, accent = accent)
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = item.entity.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (item.entity.subtitle.isNotBlank()) {
+                    Text(
+                        text = item.entity.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    WeeklyCompactSegments(
+                        completedCount = item.currentWeekCount,
+                        weeklyGoal = item.entity.weeklyGoalDays,
+                        accent = accent,
+                        isDark = style.isDark,
+                    )
+                    if (item.currentStreakDays > 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = "${item.currentStreakDays}d",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.width(8.dp))
+
+        if (item.entity.isCounterMode) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(enabled = item.todayCount > 0) {
+                            fireHaptic()
+                            onAdjustTodayCounter(-1)
+                        }
+                        .testTag("today_dec_${item.entity.id}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Restar",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (item.todayCount > 0) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                            },
+                        )
+                    }
+                }
+
+                Text(
+                    text = "${item.todayCount}/${item.entity.dailyGoalCount}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+
+                Surface(
+                    shape = CircleShape,
+                    color = if (item.todayCompleted) accent else accent.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            fireHaptic()
+                            onAdjustTodayCounter(1)
+                        }
+                        .testTag("today_inc_${item.entity.id}"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Sumar",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (item.todayCompleted) Color.White else accent,
+                        )
+                    }
+                }
+            }
+        } else {
+            val todayScale by animateFloatAsState(
+                targetValue = if (item.todayCompleted) 1.06f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "today_quick_btn",
+            )
+            Surface(
+                shape = CircleShape,
+                color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = if (!item.todayCompleted) BorderStroke(1.5.dp, accent.copy(alpha = 0.6f)) else null,
+                modifier = Modifier
+                    .size(48.dp)
+                    .scale(todayScale)
+                    .clip(CircleShape)
+                    .clickable {
+                        fireHaptic()
+                        onToggleToday()
+                    }
+                    .testTag("today_check_${item.entity.id}"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    AnimatedContent(targetState = item.todayCompleted, label = "check_icon") { done ->
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Marcar hoy",
+                            tint = if (done) Color.White else accent.copy(alpha = 0.7f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HabitHeatmapCard(
+    item: CalendarItemUi,
+    todayEpochDay: Long,
+    startsOnSunday: Boolean,
+    onToggleToday: () -> Unit,
+    onAdjustTodayCounter: (Int) -> Unit,
+    onOpenDaySheet: (Long) -> Unit,
+    onEditClick: (ActivityCalendarEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val style = LocalExpressiveStyle.current
+    val accent = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
+    val emptyCellColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val currentWeekStart = DateHelper.startOfWeekEpochDay(todayEpochDay, startsOnSunday)
+    val weeksToShow = 12
+    val startWeek = currentWeekStart - ((weeksToShow - 1) * 7L)
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -130,248 +373,166 @@ fun AccumulatedMonthCalendarCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            HabitCardHeader(
+                item = item,
+                todayEpochDay = todayEpochDay,
+                onToggleToday = onToggleToday,
+                onAdjustTodayCounter = onAdjustTodayCounter,
+                onEditClick = onEditClick,
+            )
+
+            // Horizontal mini heatmap grid (12 weeks x 7 days)
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(82.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onOpenDaySheet(todayEpochDay) }
+                    .testTag("habit_heatmap_${item.entity.id}"),
             ) {
-                Text(
-                    text = stringResource(R.string.tap_day_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = null,
-                        tint = goldAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.weekly_goal_met),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = goldAccent,
-                    )
-                }
-            }
+                val gap = 3.dp.toPx()
+                val cellW = ((size.width - gap * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
+                val cellH = ((size.height - gap * 6) / 7f).coerceAtLeast(4f)
+                val cellSize = min(cellW, cellH)
+                val totalGridW = cellSize * weeksToShow + gap * (weeksToShow - 1)
+                val startX = (size.width - totalGridW) / 2f
 
-            // Weekday headers + week badge column
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DateHelper.weekdayInitialsEs.forEach { initial ->
-                    Text(
-                        text = initial,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Box(modifier = Modifier.width(34.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Star,
-                        contentDescription = stringResource(R.string.weekly_goal_label),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(14.dp),
-                    )
-                }
-            }
-
-            weeks.forEach { weekDays ->
-                val sampleDay = weekDays.firstOrNull { it != null }
-                val weekStart = sampleDay?.let { DateHelper.startOfWeekEpochDay(it) }
-                val weeklyMetList = weekStart?.let { weeklyGoalsMetByWeekStart[it].orEmpty() }.orEmpty()
-                val hasMultiGoal = weeklyMetList.size >= 2
-                val hasAnyGoal = weeklyMetList.isNotEmpty()
-
-                val rowShape = RoundedCornerShape(14.dp)
-                val rowBg = when {
-                    hasMultiGoal -> Brush.horizontalGradient(
-                        listOf(
-                            goldAccent.copy(alpha = 0.16f),
-                            HabitPalette.swatchFor(weeklyMetList.first().colorIndex).color(isDarkTheme).copy(alpha = 0.14f),
-                        ),
-                    )
-                    hasAnyGoal -> Brush.horizontalGradient(
-                        listOf(
-                            goldAccent.copy(alpha = 0.08f),
-                            goldAccent.copy(alpha = 0.10f),
-                        ),
-                    )
-                    else -> null
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(rowShape)
-                        .then(
-                            if (rowBg != null) {
-                                Modifier
-                                    .background(rowBg, rowShape)
-                                    .border(
-                                        width = if (hasMultiGoal) 1.dp else 0.5.dp,
-                                        color = goldAccent.copy(alpha = if (hasMultiGoal) 0.55f else 0.30f),
-                                        shape = rowShape,
-                                    )
-                            } else {
-                                Modifier
-                            },
+                for (w in 0 until weeksToShow) {
+                    val weekStart = startWeek + (w * 7L)
+                    for (d in 0 until 7) {
+                        val epochDay = weekStart + d
+                        val x = startX + w * (cellSize + gap)
+                        val y = d * (cellSize + gap)
+                        val ratio = item.ratioOn(epochDay)
+                        val fill = when {
+                            epochDay > todayEpochDay -> emptyCellColor.copy(alpha = 0.35f)
+                            ratio <= 0f -> emptyCellColor
+                            else -> accent.copy(alpha = 0.25f + ratio * 0.75f)
+                        }
+                        drawRoundRect(
+                            color = fill,
+                            topLeft = Offset(x, y),
+                            size = Size(cellSize, cellSize),
+                            cornerRadius = CornerRadius(3.dp.toPx()),
                         )
-                        .padding(vertical = 3.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    weekDays.forEach { epochDay ->
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HabitWeeklyStripCard(
+    item: CalendarItemUi,
+    todayEpochDay: Long,
+    startsOnSunday: Boolean,
+    onToggleDay: (Long) -> Unit,
+    onAdjustCounter: (Long, Int) -> Unit,
+    onEditClick: (ActivityCalendarEntity) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val style = LocalExpressiveStyle.current
+    val haptics = LocalHapticFeedback.current
+    val accent = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
+    val weekDays = DateHelper.weekEpochDays(todayEpochDay, startsOnSunday)
+    val initials = DateHelper.weekdayInitials(startsOnSunday)
+
+    ElevatedCard(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
+    ) {
+        val border = style.cardBorder()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            HabitCardHeader(
+                item = item,
+                todayEpochDay = todayEpochDay,
+                onToggleToday = { onToggleDay(todayEpochDay) },
+                onAdjustTodayCounter = { delta -> onAdjustCounter(todayEpochDay, delta) },
+                onEditClick = onEditClick,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                weekDays.forEachIndexed { idx, day ->
+                    val ratio = item.ratioOn(day)
+                    val completed = item.isCompletedOn(day)
+                    val isToday = day == todayEpochDay
+                    val chipBg by animateColorAsState(
+                        targetValue = when {
+                            completed -> accent
+                            ratio > 0f -> accent.copy(alpha = 0.25f + ratio * 0.45f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        label = "week_chip_bg",
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (style.hapticsEnabled) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onToggleDay(day)
+                            }
+                            .padding(vertical = 2.dp)
+                            .testTag("week_day_${item.entity.id}_$day"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = initials[idx],
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isToday) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                         Box(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(chipBg)
+                                .then(
+                                    if (isToday && !completed) {
+                                        Modifier.border(1.5.dp, accent, RoundedCornerShape(12.dp))
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (epochDay != null) {
-                                val completedList = calendarsByDay[epochDay].orEmpty()
-                                val isToday = epochDay == todayEpochDay
-                                val intensity = (completedList.size.toFloat() / totalCalendars).coerceIn(0f, 1f)
-                                val cellColor = when {
-                                    completedList.isEmpty() -> Color.Transparent
-                                    completedList.size == 1 -> HabitPalette.swatchFor(completedList.first().colorIndex)
-                                        .color(isDarkTheme)
-                                        .copy(alpha = 0.20f)
-                                    else -> {
-                                        val primaryLead = HabitPalette.swatchFor(completedList.first().colorIndex)
-                                            .color(isDarkTheme)
-                                        primaryLead.copy(alpha = 0.16f + intensity * 0.22f)
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .padding(2.dp)
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(cellColor)
-                                        .then(
-                                            if (isToday) {
-                                                Modifier.border(
-                                                    width = 1.8.dp,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    shape = RoundedCornerShape(10.dp),
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .clickable { onDayClick(epochDay) }
-                                        .testTag("combined_day_$epochDay"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Text(
-                                            text = "${DateHelper.dayOfMonth(epochDay)}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (isToday || completedList.isNotEmpty()) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isToday) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        if (completedList.isNotEmpty()) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                completedList.take(4).forEach { cal ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(
-                                                                HabitPalette.swatchFor(cal.colorIndex).color(isDarkTheme),
-                                                            ),
-                                                    )
-                                                }
-                                            }
-                                        } else {
-                                            Spacer(Modifier.height(5.dp))
-                                        }
-                                    }
-                                }
-                            } else {
-                                Spacer(
-                                    modifier = Modifier
-                                        .padding(2.dp)
-                                        .aspectRatio(1f),
-                                )
-                            }
-                        }
-                    }
-
-                    // Accumulated weekly goal indicator
-                    Box(
-                        modifier = Modifier.width(34.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (weeklyMetList.isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = goldAccent.copy(alpha = if (hasMultiGoal) 0.25f else 0.14f),
-                            ) {
-                                Text(
-                                    text = "${weeklyMetList.size}✓",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = goldAccent,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Legend of active calendars
-            if (calendars.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    calendars.take(4).forEach { item ->
-                        val color = HabitPalette.swatchFor(item.entity.colorIndex).color(isDarkTheme)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.weight(1f, fill = false),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(color),
-                            )
                             Text(
-                                text = item.entity.name,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = "${DateHelper.dayOfMonth(day)}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (completed || isToday) FontWeight.Bold else FontWeight.Medium,
+                                color = if (completed) Color.White else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                softWrap = false,
                             )
                         }
                     }
@@ -386,15 +547,18 @@ fun IndividualActivityCalendarCard(
     item: CalendarItemUi,
     selectedMonth: YearMonthKey,
     todayEpochDay: Long,
-    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    startsOnSunday: Boolean,
     onToggleDay: (calendarId: Long, epochDay: Long) -> Unit,
+    onAdjustCounter: (calendarId: Long, epochDay: Long, delta: Int) -> Unit,
     onEditClick: (ActivityCalendarEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val style = LocalExpressiveStyle.current
+    val haptics = LocalHapticFeedback.current
     val swatch = HabitPalette.swatchFor(item.entity.colorIndex)
-    val accent = swatch.color(isDarkTheme)
-    val goldAccent = if (isDarkTheme) WeeklyGoldAccentDark else WeeklyGoldAccentLight
-    val weeks = DateHelper.monthCalendarWeeks(selectedMonth)
+    val accent = swatch.color(style.isDark)
+    val weeks = DateHelper.monthCalendarWeeks(selectedMonth, startsOnSunday)
+    val initials = DateHelper.weekdayInitials(startsOnSunday)
 
     ElevatedCard(
         modifier = modifier.fillMaxWidth(),
@@ -402,10 +566,14 @@ fun IndividualActivityCalendarCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (style.pureBlack) 0.dp else 1.dp),
     ) {
+        val border = style.cardBorder()
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
@@ -413,154 +581,45 @@ fun IndividualActivityCalendarCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(accent.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = HabitIcons.iconFor(item.entity.iconKey),
-                            contentDescription = null,
-                            tint = accent,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = item.entity.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (item.weeklyGoalMet) {
-                                    goldAccent.copy(alpha = 0.18f)
-                                } else {
-                                    accent.copy(alpha = 0.14f)
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    if (item.weeklyGoalMet) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Star,
-                                            contentDescription = null,
-                                            tint = goldAccent,
-                                            modifier = Modifier.size(12.dp),
-                                        )
-                                    }
-                                    Text(
-                                        text = "${item.currentWeekCount}/${item.entity.weeklyGoalDays} sem.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (item.weeklyGoalMet) goldAccent else accent,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                            if (item.currentStreakDays > 0) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocalFireDepartment,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.streak_days_count, item.currentStreakDays),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val todayScale by animateFloatAsState(
-                        targetValue = if (item.todayCompleted) 1.05f else 1f,
-                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                        label = "today_quick_btn",
+                Box(modifier = Modifier.weight(1f)) {
+                    HabitCardHeader(
+                        item = item,
+                        todayEpochDay = todayEpochDay,
+                        onToggleToday = { onToggleDay(item.entity.id, todayEpochDay) },
+                        onAdjustTodayCounter = { delta -> onAdjustCounter(item.entity.id, todayEpochDay, delta) },
+                        onEditClick = onEditClick,
                     )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = if (!item.todayCompleted) BorderStroke(1.dp, accent.copy(alpha = 0.5f)) else null,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .scale(todayScale)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onToggleDay(item.entity.id, todayEpochDay) }
-                            .testTag("quick_today_${item.entity.id}"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = stringResource(R.string.mark_completed),
-                                tint = if (item.todayCompleted) Color.White else accent,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.today_label),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (item.todayCompleted) Color.White else accent,
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onEditClick(item.entity) },
-                        modifier = Modifier.testTag("edit_calendar_${item.entity.id}"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = stringResource(R.string.edit_activity),
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
+                IconButton(
+                    onClick = { onEditClick(item.entity) },
+                    modifier = Modifier.testTag("edit_calendar_${item.entity.id}"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Editar",
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
-            // Weekday header
             Row(modifier = Modifier.fillMaxWidth()) {
-                DateHelper.weekdayInitialsEs.forEach { initial ->
+                initials.forEach { initial ->
                     Text(
                         text = initial,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.weight(1f),
                     )
                 }
             }
 
-            // Monthly grid with 1-tap day toggle and weekly-goal highlight
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 weeks.forEach { weekDays ->
-                    val weekCount = weekDays.count { day -> day != null && day in item.completedDays }
+                    val weekCount = weekDays.count { day -> day != null && item.isCompletedOn(day) }
                     val weekMet = weekCount >= item.entity.weeklyGoalDays
                     Row(
                         modifier = Modifier
@@ -583,16 +642,16 @@ fun IndividualActivityCalendarCard(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (epochDay != null) {
-                                    val completed = epochDay in item.completedDays
+                                    val ratio = item.ratioOn(epochDay)
+                                    val completed = item.isCompletedOn(epochDay)
                                     val isToday = epochDay == todayEpochDay
                                     val cellBg by animateColorAsState(
-                                        targetValue = if (completed) accent else Color.Transparent,
+                                        targetValue = when {
+                                            completed -> accent
+                                            ratio > 0f -> accent.copy(alpha = 0.25f + ratio * 0.45f)
+                                            else -> Color.Transparent
+                                        },
                                         label = "cell_bg",
-                                    )
-                                    val scale by animateFloatAsState(
-                                        targetValue = if (completed) 1f else 0.94f,
-                                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                                        label = "cell_scale",
                                     )
 
                                     Box(
@@ -600,7 +659,6 @@ fun IndividualActivityCalendarCard(
                                             .minimumInteractiveComponentSize()
                                             .padding(2.dp)
                                             .aspectRatio(1f)
-                                            .scale(scale)
                                             .clip(CircleShape)
                                             .background(cellBg)
                                             .then(
@@ -610,7 +668,12 @@ fun IndividualActivityCalendarCard(
                                                     Modifier
                                                 },
                                             )
-                                            .clickable { onToggleDay(item.entity.id, epochDay) }
+                                            .clickable {
+                                                if (style.hapticsEnabled) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                                onToggleDay(item.entity.id, epochDay)
+                                            }
                                             .testTag("ind_day_${item.entity.id}_$epochDay"),
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -623,6 +686,8 @@ fun IndividualActivityCalendarCard(
                                                 isToday -> accent
                                                 else -> MaterialTheme.colorScheme.onSurface
                                             },
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 } else {

@@ -37,6 +37,15 @@ object DateHelper {
         )
     }
 
+    fun greetingForCurrentHour(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when {
+            hour in 5..11 -> "Buenos días"
+            hour in 12..19 -> "Buenas tardes"
+            else -> "Buenas noches"
+        }
+    }
+
     fun toEpochDay(year: Int, month: Int, day: Int): Long {
         val cal = GregorianCalendar(utcTz).apply {
             clear()
@@ -60,14 +69,6 @@ object DateHelper {
     fun yearOf(epochDay: Long): Int =
         utcCalFromEpochDay(epochDay).get(Calendar.YEAR)
 
-    fun yearMonthOf(epochDay: Long): YearMonthKey {
-        val cal = utcCalFromEpochDay(epochDay)
-        return YearMonthKey(
-            year = cal.get(Calendar.YEAR),
-            month = cal.get(Calendar.MONTH) + 1,
-        )
-    }
-
     /** Returns 1 for Monday .. 7 for Sunday. */
     fun isoDayOfWeek(epochDay: Long): Int {
         return when (utcCalFromEpochDay(epochDay).get(Calendar.DAY_OF_WEEK)) {
@@ -82,9 +83,18 @@ object DateHelper {
         }
     }
 
-    /** Returns epochDay of the Monday starting the ISO week containing [epochDay]. */
-    fun startOfWeekEpochDay(epochDay: Long): Long {
-        return epochDay - (isoDayOfWeek(epochDay) - 1)
+    /** Returns 0..6 offset within the week depending on [startsOnSunday]. */
+    fun dayOffsetInWeek(epochDay: Long, startsOnSunday: Boolean = false): Int {
+        val iso = isoDayOfWeek(epochDay) // 1=Mon .. 7=Sun
+        return if (startsOnSunday) {
+            if (iso == 7) 0 else iso
+        } else {
+            iso - 1
+        }
+    }
+
+    fun startOfWeekEpochDay(epochDay: Long, startsOnSunday: Boolean = false): Long {
+        return epochDay - dayOffsetInWeek(epochDay, startsOnSunday)
     }
 
     fun daysInMonth(ym: YearMonthKey): Int {
@@ -98,10 +108,9 @@ object DateHelper {
     fun firstDayOfMonthEpochDay(ym: YearMonthKey): Long =
         toEpochDay(ym.year, ym.month, 1)
 
-    /** Returns all weeks for a month grid, where each week is 7 entries (epochDay or null for padding). */
-    fun monthCalendarWeeks(ym: YearMonthKey): List<List<Long?>> {
+    fun monthCalendarWeeks(ym: YearMonthKey, startsOnSunday: Boolean = false): List<List<Long?>> {
         val firstDay = firstDayOfMonthEpochDay(ym)
-        val leadingEmpty = isoDayOfWeek(firstDay) - 1
+        val leadingEmpty = dayOffsetInWeek(firstDay, startsOnSunday)
         val totalDays = daysInMonth(ym)
         val cells = ArrayList<Long?>(leadingEmpty + totalDays + 7)
         repeat(leadingEmpty) { cells.add(null) }
@@ -114,10 +123,9 @@ object DateHelper {
         return cells.chunked(7)
     }
 
-    /** Returns the 7 epochDays (Mon..Sun) for the week containing [epochDay]. */
-    fun weekEpochDays(epochDay: Long): List<Long> {
-        val monday = startOfWeekEpochDay(epochDay)
-        return (0L..6L).map { monday + it }
+    fun weekEpochDays(epochDay: Long, startsOnSunday: Boolean = false): List<Long> {
+        val start = startOfWeekEpochDay(epochDay, startsOnSunday)
+        return (0L..6L).map { start + it }
     }
 
     private val monthNamesEs = listOf(
@@ -130,11 +138,20 @@ object DateHelper {
         "jul", "ago", "sep", "oct", "nov", "dic",
     )
 
-    val weekdayInitialsEs = listOf("L", "M", "X", "J", "V", "S", "D")
+    private val weekdayInitialsMonEs = listOf("L", "M", "X", "J", "V", "S", "D")
+    private val weekdayInitialsSunEs = listOf("D", "L", "M", "X", "J", "V", "S")
+
+    private val weekdayShortMonEs = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 
     private val weekdayNamesEs = listOf(
         "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
     )
+
+    fun weekdayInitials(startsOnSunday: Boolean = false): List<String> =
+        if (startsOnSunday) weekdayInitialsSunEs else weekdayInitialsMonEs
+
+    fun shortWeekdayName(epochDay: Long): String =
+        weekdayShortMonEs[isoDayOfWeek(epochDay) - 1]
 
     fun formatMonthYear(ym: YearMonthKey): String =
         "${monthNamesEs[ym.month - 1]} ${ym.year}"

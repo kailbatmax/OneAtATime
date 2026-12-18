@@ -4,24 +4,34 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.ActivityCalendarEntity
+import com.example.data.local.CycleReminderScheduleType
+import com.example.data.local.CycleTaskEntity
 import com.example.data.local.DayCompletionEntity
+import com.example.data.local.HabitMode
 import com.example.data.preferences.AppearancePreferences
+import com.example.data.preferences.BackgroundPattern
+import com.example.data.preferences.ColorStyle
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.ThemePreferencesRepository
+import com.example.data.preferences.WeekStartDay
 import com.example.data.repository.CalendarWithCompletions
+import com.example.data.repository.CycleRepository
 import com.example.data.repository.HabitCalendarRepository
 import com.example.util.DateHelper
 import com.example.util.YearMonthKey
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class CalendarViewMode {
-    COMBINED,
-    INDIVIDUAL,
+enum class HoyViewMode {
+    HEATMAP,
+    WEEKLY,
+    MONTHLY,
 }
 
 enum class ProgressRange(val days: Int) {
@@ -30,15 +40,48 @@ enum class ProgressRange(val days: Int) {
     DAYS_30(30),
 }
 
+enum class CycleUrgency {
+    OVERDUE,
+    DUE_TODAY,
+    SOON,
+    ON_TRACK,
+}
+
+data class CycleItemUi(
+    val entity: CycleTaskEntity,
+    val dueEpochDay: Long,
+    val daysRemaining: Int,
+    val remainingRatio: Float,
+    val urgency: CycleUrgency,
+    val statusText: String,
+    val intervalLabel: String,
+)
+
 data class CalendarItemUi(
     val entity: ActivityCalendarEntity,
+    val completedCounts: Map<Long, Int>,
     val completedDays: Set<Long>,
+    val todayCount: Int,
+    val todayCompleted: Boolean,
     val currentWeekCount: Int,
     val weeklyGoalMet: Boolean,
     val currentStreakDays: Int,
     val bestStreakDays: Int,
-    val todayCompleted: Boolean,
-)
+) {
+    fun countOn(epochDay: Long): Int = completedCounts[epochDay] ?: 0
+
+    fun isCompletedOn(epochDay: Long): Boolean = epochDay in completedDays
+
+    fun ratioOn(epochDay: Long): Float {
+        val c = countOn(epochDay)
+        if (c <= 0) return 0f
+        return if (entity.isCounterMode) {
+            (c.toFloat() / entity.dailyGoalCount.coerceAtLeast(1)).coerceIn(0.2f, 1f)
+        } else {
+            1f
+        }
+    }
+}
 
 data class DayBarData(
     val epochDay: Long,
@@ -49,6 +92,7 @@ data class DayBarData(
 data class HeatmapCellData(
     val epochDay: Long,
     val completedCalendars: List<ActivityCalendarEntity>,
+    val totalRatioSum: Float,
     val weeklyGoalsMetInWeek: Int,
 )
 
@@ -62,16 +106,18 @@ data class ProgressSummary(
     val bestOverallStreakDays: Int,
     val totalCompletedMarks: Int,
     val dailyBars: List<DayBarData>,
-    val heatmapWeeks: List<List<HeatmapCellData>>, // 12 weeks x 7 days
+    val heatmapWeeks: List<List<HeatmapCellData>>,
 )
 
 data class MainUiState(
     val isLoading: Boolean = true,
+    val isDemoMode: Boolean = false,
     val calendars: List<CalendarItemUi> = emptyList(),
+    val cycles: List<CycleItemUi> = emptyList(),
     val calendarsByDay: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val weeklyGoalsMetByWeekStart: Map<Long, List<ActivityCalendarEntity>> = emptyMap(),
     val selectedMonth: YearMonthKey = DateHelper.currentYearMonth(),
-    val viewMode: CalendarViewMode = CalendarViewMode.COMBINED,
+    val hoyViewMode: HoyViewMode = HoyViewMode.HEATMAP,
     val selectedRange: ProgressRange = ProgressRange.DAYS_14,
     val selectedFilterCalendarId: Long? = null,
     val todayEpochDay: Long = DateHelper.todayEpochDay(),
@@ -98,36 +144,67 @@ private data class DeletedSnapshot(
 class MainViewModel(
     private val repository: HabitCalendarRepository,
     private val themePreferences: ThemePreferencesRepository,
+    private val cycleRepository: CycleRepository? = null,
+    private val onScheduleCycleAlarm: (CycleTaskEntity) -> Unit = {},
+    private val onCancelCycleAlarm: (Long) -> Unit = {},
+    private val onClearAllCycleAlarms: (List<Long>) -> Unit = {},
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(DateHelper.currentYearMonth())
-    private val viewModeFlow = MutableStateFlow(CalendarViewMode.COMBINED)
+    private val hoyViewModeFlow = MutableStateFlow(HoyViewMode.HEATMAP)
     private val selectedRangeFlow = MutableStateFlow(ProgressRange.DAYS_14)
     private val selectedFilterCalendarIdFlow = MutableStateFlow<Long?>(null)
+    private val isDemoModeFlow = MutableStateFlow(false)
+    private val demoDataFlow = MutableStateFlow<List<CalendarWithCompletions>>(emptyList())
+    private val demoCyclesFlow = MutableStateFlow<List<CycleTaskEntity>>(emptyList())
     private var lastDeletedSnapshot: DeletedSnapshot? = null
+    private var lastDeletedCycle: CycleTaskEntity? = null
 
     private data class UiControlState(
         val selectedMonth: YearMonthKey,
-        val viewMode: CalendarViewMode,
+        val hoyViewMode: HoyViewMode,
         val selectedRange: ProgressRange,
         val selectedFilterCalendarId: Long?,
+        val isDemoMode: Boolean,
     )
 
     private val controlsFlow = combine(
         selectedMonthFlow,
-        viewModeFlow,
+        hoyViewModeFlow,
         selectedRangeFlow,
         selectedFilterCalendarIdFlow,
-    ) { month, mode, range, filterId ->
-        UiControlState(month, mode, range, filterId)
+        isDemoModeFlow,
+    ) { month, mode, range, filterId, demo ->
+        UiControlState(month, mode, range, filterId, demo)
     }
 
-    val uiState: StateFlow<MainUiState> = combine(
+    private val realCyclesFlow: Flow<List<CycleTaskEntity>> =
+        cycleRepository?.cyclesFlow ?: flowOf(emptyList())
+
+    private val dataBundleFlow = combine(
         repository.calendarsWithCompletionsFlow,
+        demoDataFlow,
+        realCyclesFlow,
+        demoCyclesFlow,
+    ) { realItems, demoItems, realCycles, demoCycles ->
+        DataBundle(realItems, demoItems, realCycles, demoCycles)
+    }
+
+    private data class DataBundle(
+        val realItems: List<CalendarWithCompletions>,
+        val demoItems: List<CalendarWithCompletions>,
+        val realCycles: List<CycleTaskEntity>,
+        val demoCycles: List<CycleTaskEntity>,
+    )
+
+    val uiState: StateFlow<MainUiState> = combine(
+        dataBundleFlow,
         controlsFlow,
         themePreferences.preferencesFlow,
-    ) { items, controls, appearance ->
-        buildUiState(items, controls, appearance)
+    ) { bundle, controls, appearance ->
+        val activeItems = if (controls.isDemoMode) bundle.demoItems else bundle.realItems
+        val activeCycles = if (controls.isDemoMode) bundle.demoCycles else bundle.realCycles
+        buildUiState(activeItems, activeCycles, controls, appearance)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -136,36 +213,48 @@ class MainViewModel(
 
     private fun buildUiState(
         items: List<CalendarWithCompletions>,
+        cycles: List<CycleTaskEntity>,
         controls: UiControlState,
         appearance: AppearancePreferences,
     ): MainUiState {
         val today = DateHelper.todayEpochDay()
-        val currentWeekStart = DateHelper.startOfWeekEpochDay(today)
-        val currentWeekSet = DateHelper.weekEpochDays(today).toSet()
+        val startsOnSunday = appearance.weekStartDay == WeekStartDay.SUNDAY
+        val currentWeekStart = DateHelper.startOfWeekEpochDay(today, startsOnSunday)
+        val currentWeekSet = DateHelper.weekEpochDays(today, startsOnSunday).toSet()
 
         val calendarUiList = items.map { item ->
-            val weekDoneCount = item.completedDays.count { it in currentWeekSet }
-            val (currStreak, bestStreak) = computeStreaks(item.completedDays, today)
+            val completedDays = item.completedCounts.entries
+                .filter { (_, c) -> if (item.calendar.isCounterMode) c >= item.calendar.dailyGoalCount else c > 0 }
+                .mapTo(HashSet()) { it.key }
+            val weekDoneCount = completedDays.count { it in currentWeekSet }
+            val (currStreak, bestStreak) = computeStreaks(completedDays, today)
+            val todayCount = item.countOn(today)
             CalendarItemUi(
                 entity = item.calendar,
-                completedDays = item.completedDays,
+                completedCounts = item.completedCounts,
+                completedDays = completedDays,
+                todayCount = todayCount,
+                todayCompleted = today in completedDays,
                 currentWeekCount = weekDoneCount,
                 weeklyGoalMet = weekDoneCount >= item.calendar.weeklyGoalDays,
                 currentStreakDays = currStreak,
                 bestStreakDays = bestStreak,
-                todayCompleted = today in item.completedDays,
             )
         }
+
+        val cycleUiList = cycles
+            .map { buildCycleUi(it, today) }
+            .sortedWith(compareBy<CycleItemUi> { it.daysRemaining }.thenBy { it.entity.sortOrder })
 
         val calendarsByDay = HashMap<Long, MutableList<ActivityCalendarEntity>>()
         val weeklyGoalsMetByWeekStart = HashMap<Long, MutableList<ActivityCalendarEntity>>()
 
-        items.forEach { item ->
-            val cal = item.calendar
+        calendarUiList.forEach { calUi ->
+            val cal = calUi.entity
             val countsByWeek = HashMap<Long, Int>()
-            item.completedDays.forEach { day ->
+            calUi.completedDays.forEach { day ->
                 calendarsByDay.getOrPut(day) { mutableListOf() }.add(cal)
-                val weekStart = DateHelper.startOfWeekEpochDay(day)
+                val weekStart = DateHelper.startOfWeekEpochDay(day, startsOnSunday)
                 countsByWeek[weekStart] = (countsByWeek[weekStart] ?: 0) + 1
             }
             countsByWeek.forEach { (weekStart, count) ->
@@ -185,13 +274,20 @@ class MainViewModel(
         }
 
         val filteredByDay = HashMap<Long, MutableList<ActivityCalendarEntity>>()
+        val filteredRatioSumByDay = HashMap<Long, Float>()
         val filteredWeeklyMetCount = HashMap<Long, Int>()
         filteredItems.forEach { item ->
             val countsByWeek = HashMap<Long, Int>()
-            item.completedDays.forEach { day ->
-                filteredByDay.getOrPut(day) { mutableListOf() }.add(item.calendar)
-                val ws = DateHelper.startOfWeekEpochDay(day)
-                countsByWeek[ws] = (countsByWeek[ws] ?: 0) + 1
+            item.completedCounts.forEach { (day, _) ->
+                val ratio = item.ratioOn(day)
+                if (ratio > 0f) {
+                    filteredRatioSumByDay[day] = (filteredRatioSumByDay[day] ?: 0f) + ratio
+                }
+                if (item.isCompletedOn(day)) {
+                    filteredByDay.getOrPut(day) { mutableListOf() }.add(item.calendar)
+                    val ws = DateHelper.startOfWeekEpochDay(day, startsOnSunday)
+                    countsByWeek[ws] = (countsByWeek[ws] ?: 0) + 1
+                }
             }
             countsByWeek.forEach { (ws, count) ->
                 if (count >= item.calendar.weeklyGoalDays) {
@@ -200,11 +296,10 @@ class MainViewModel(
             }
         }
 
-        // Daily bar data
         val rangeDays = controls.selectedRange.days
         val dailyBars = (rangeDays - 1 downTo 0).map { offset ->
             val day = today - offset
-            val weekStart = DateHelper.startOfWeekEpochDay(day)
+            val weekStart = DateHelper.startOfWeekEpochDay(day, startsOnSunday)
             DayBarData(
                 epochDay = day,
                 completedCalendars = filteredByDay[day].orEmpty(),
@@ -212,7 +307,6 @@ class MainViewModel(
             )
         }
 
-        // 12-week heatmap ending on current week's Sunday
         val oldestWeekStart = currentWeekStart - (11L * 7L)
         val heatmapWeeks = (0L..11L).map { weekOffset ->
             val weekStart = oldestWeekStart + (weekOffset * 7L)
@@ -222,12 +316,12 @@ class MainViewModel(
                 HeatmapCellData(
                     epochDay = day,
                     completedCalendars = filteredByDay[day].orEmpty(),
+                    totalRatioSum = filteredRatioSumByDay[day] ?: 0f,
                     weeklyGoalsMetInWeek = weekGoalCount,
                 )
             }
         }
 
-        // Rings & KPIs
         val totalCals = calendarUiList.size
         val todayDone = calendarUiList.count { it.todayCompleted }
         val todayRatio = if (totalCals > 0) todayDone.toFloat() / totalCals else 0f
@@ -247,15 +341,17 @@ class MainViewModel(
         }
 
         val bestStreak = calendarUiList.maxOfOrNull { it.bestStreakDays } ?: 0
-        val totalMarks = items.sumOf { it.completedDays.size }
+        val totalMarks = calendarUiList.sumOf { it.completedDays.size }
 
         return MainUiState(
             isLoading = false,
+            isDemoMode = controls.isDemoMode,
             calendars = calendarUiList,
+            cycles = cycleUiList,
             calendarsByDay = calendarsByDay,
             weeklyGoalsMetByWeekStart = weeklyGoalsMetByWeekStart,
             selectedMonth = controls.selectedMonth,
-            viewMode = controls.viewMode,
+            hoyViewMode = controls.hoyViewMode,
             selectedRange = controls.selectedRange,
             selectedFilterCalendarId = activeFilterId,
             todayEpochDay = today,
@@ -272,6 +368,51 @@ class MainViewModel(
                 heatmapWeeks = heatmapWeeks,
             ),
             appearance = appearance,
+        )
+    }
+
+    private fun buildCycleUi(entity: CycleTaskEntity, today: Long): CycleItemUi {
+        val interval = entity.intervalDays.coerceAtLeast(1)
+        val dueDay = entity.lastCompletedEpochDay + interval
+        val daysRemaining = (dueDay - today).toInt()
+        val warningThreshold = (interval / 4).coerceIn(1, 5)
+        val urgency = when {
+            daysRemaining < 0 -> CycleUrgency.OVERDUE
+            daysRemaining == 0 -> CycleUrgency.DUE_TODAY
+            daysRemaining <= warningThreshold -> CycleUrgency.SOON
+            else -> CycleUrgency.ON_TRACK
+        }
+        val remainingRatio = when {
+            daysRemaining <= 0 -> 1f
+            else -> (daysRemaining.toFloat() / interval.toFloat()).coerceIn(0.08f, 1f)
+        }
+        val statusText = when {
+            daysRemaining < -1 -> "${-daysRemaining} días de retraso"
+            daysRemaining == -1 -> "1 día de retraso"
+            daysRemaining == 0 -> "Vence hoy"
+            daysRemaining == 1 -> "Vence mañana"
+            else -> "Vence en $daysRemaining días"
+        }
+        val intervalLabel = when {
+            interval == 1 -> "Cada día"
+            interval % 30 == 0 && interval >= 30 -> {
+                val months = interval / 30
+                if (months == 1) "Cada mes" else "Cada $months meses"
+            }
+            interval % 7 == 0 && interval >= 7 -> {
+                val weeks = interval / 7
+                if (weeks == 1) "Cada semana" else "Cada $weeks semanas"
+            }
+            else -> "Cada $interval días"
+        }
+        return CycleItemUi(
+            entity = entity,
+            dueEpochDay = dueDay,
+            daysRemaining = daysRemaining,
+            remainingRatio = remainingRatio,
+            urgency = urgency,
+            statusText = statusText,
+            intervalLabel = intervalLabel,
         )
     }
 
@@ -297,8 +438,8 @@ class MainViewModel(
         return current to best
     }
 
-    fun setViewMode(mode: CalendarViewMode) {
-        viewModeFlow.value = mode
+    fun setHoyViewMode(mode: HoyViewMode) {
+        hoyViewModeFlow.value = mode
     }
 
     fun changeMonth(delta: Int) {
@@ -318,25 +459,83 @@ class MainViewModel(
     }
 
     fun toggleCompletion(calendarId: Long, epochDay: Long) {
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.map { item ->
+                if (item.calendar.id != calendarId) return@map item
+                val nextMap = item.completedCounts.toMutableMap()
+                if (item.calendar.isCounterMode) {
+                    val curr = nextMap[epochDay] ?: 0
+                    if (curr >= item.calendar.dailyGoalCount) nextMap.remove(epochDay)
+                    else nextMap[epochDay] = item.calendar.dailyGoalCount
+                } else {
+                    if (nextMap.containsKey(epochDay)) nextMap.remove(epochDay) else nextMap[epochDay] = 1
+                }
+                item.copy(completedCounts = nextMap)
+            }
+            return
+        }
         viewModelScope.launch {
             repository.toggleDayCompletion(calendarId, epochDay)
         }
     }
 
+    fun adjustCounter(calendarId: Long, epochDay: Long, delta: Int) {
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.map { item ->
+                if (item.calendar.id != calendarId) return@map item
+                val nextMap = item.completedCounts.toMutableMap()
+                val nextVal = ((nextMap[epochDay] ?: 0) + delta).coerceIn(0, 999)
+                if (nextVal <= 0) nextMap.remove(epochDay) else nextMap[epochDay] = nextVal
+                item.copy(completedCounts = nextMap)
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.adjustCounter(calendarId, epochDay, delta)
+        }
+    }
+
     fun createCalendar(
         name: String,
+        subtitle: String,
         iconKey: String,
+        emoji: String?,
         colorIndex: Int,
         weeklyGoalDays: Int,
+        habitMode: HabitMode,
+        dailyGoalCount: Int,
         showInWidget: Boolean,
     ) {
         if (name.isBlank()) return
+        if (isDemoModeFlow.value) {
+            val minId = (demoDataFlow.value.minOfOrNull { it.calendar.id } ?: 0L).coerceAtMost(0L) - 1L
+            val newCal = ActivityCalendarEntity(
+                id = minId,
+                name = name.trim(),
+                subtitle = subtitle.trim(),
+                iconKey = iconKey,
+                emoji = emoji?.takeIf { it.isNotBlank() },
+                colorIndex = colorIndex,
+                weeklyGoalDays = weeklyGoalDays.coerceIn(1, 7),
+                habitMode = habitMode.name,
+                dailyGoalCount = if (habitMode == HabitMode.COUNTER) dailyGoalCount.coerceIn(2, 999) else 1,
+                showInWidget = showInWidget,
+                sortOrder = demoDataFlow.value.size,
+                createdAtEpochDay = DateHelper.todayEpochDay(),
+            )
+            demoDataFlow.value = demoDataFlow.value + CalendarWithCompletions(newCal, emptyMap())
+            return
+        }
         viewModelScope.launch {
             repository.createCalendar(
                 name = name,
+                subtitle = subtitle,
                 iconKey = iconKey,
+                emoji = emoji,
                 colorIndex = colorIndex,
                 weeklyGoalDays = weeklyGoalDays,
+                habitMode = habitMode,
+                dailyGoalCount = dailyGoalCount,
                 showInWidget = showInWidget,
             )
         }
@@ -344,18 +543,34 @@ class MainViewModel(
 
     fun updateCalendar(calendar: ActivityCalendarEntity) {
         if (calendar.name.isBlank()) return
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.map {
+                if (it.calendar.id == calendar.id) it.copy(calendar = calendar) else it
+            }
+            return
+        }
         viewModelScope.launch {
             repository.updateCalendar(calendar)
         }
     }
 
     fun toggleWidgetVisibility(calendar: ActivityCalendarEntity, show: Boolean) {
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.map {
+                if (it.calendar.id == calendar.id) it.copy(calendar = calendar.copy(showInWidget = show)) else it
+            }
+            return
+        }
         viewModelScope.launch {
             repository.toggleWidgetVisibility(calendar, show)
         }
     }
 
     fun deleteCalendar(calendarId: Long, onDeleted: () -> Unit = {}) {
+        if (isDemoModeFlow.value) {
+            demoDataFlow.value = demoDataFlow.value.filterNot { it.calendar.id == calendarId }
+            return
+        }
         viewModelScope.launch {
             val snap = repository.deleteCalendarWithUndoSnapshot(calendarId)
             if (snap != null) {
@@ -373,37 +588,251 @@ class MainViewModel(
         }
     }
 
-    fun seedSampleData() {
+    // --- Cycles Actions ---
+
+    fun createCycle(
+        name: String,
+        subtitle: String,
+        iconKey: String,
+        emoji: String?,
+        colorIndex: Int,
+        intervalDays: Int,
+        reminderEnabled: Boolean,
+        reminderHour: Int,
+        reminderMinute: Int,
+        reminderScheduleType: CycleReminderScheduleType,
+        reminderDaysBefore: Int,
+        reminderWeekdaysMask: Int,
+        reminderMessage: String,
+        snoozeMinutes: Int,
+    ) {
+        if (name.isBlank()) return
+        val today = DateHelper.todayEpochDay()
+        if (isDemoModeFlow.value) {
+            val minId = (demoCyclesFlow.value.minOfOrNull { it.id } ?: -100L).coerceAtMost(-100L) - 1L
+            val newCycle = CycleTaskEntity(
+                id = minId,
+                name = name.trim(),
+                subtitle = subtitle.trim(),
+                iconKey = iconKey,
+                emoji = emoji?.takeIf { it.isNotBlank() },
+                colorIndex = colorIndex,
+                intervalDays = intervalDays.coerceIn(1, 3650),
+                lastCompletedEpochDay = today,
+                completedCount = 0,
+                reminderEnabled = reminderEnabled,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute,
+                reminderScheduleType = reminderScheduleType.name,
+                reminderDaysBefore = reminderDaysBefore,
+                reminderWeekdaysMask = reminderWeekdaysMask,
+                reminderMessage = reminderMessage.trim(),
+                snoozeMinutes = snoozeMinutes,
+                sortOrder = demoCyclesFlow.value.size,
+                createdAtEpochDay = today,
+            )
+            demoCyclesFlow.value = demoCyclesFlow.value + newCycle
+            return
+        }
+        val repo = cycleRepository ?: return
         viewModelScope.launch {
-            repository.seedSampleActivities()
+            val saved = repo.createCycle(
+                name = name,
+                subtitle = subtitle,
+                iconKey = iconKey,
+                emoji = emoji,
+                colorIndex = colorIndex,
+                intervalDays = intervalDays,
+                reminderEnabled = reminderEnabled,
+                reminderHour = reminderHour,
+                reminderMinute = reminderMinute,
+                reminderScheduleType = reminderScheduleType,
+                reminderDaysBefore = reminderDaysBefore,
+                reminderWeekdaysMask = reminderWeekdaysMask,
+                reminderMessage = reminderMessage,
+                snoozeMinutes = snoozeMinutes,
+                lastCompletedEpochDay = today,
+            )
+            onScheduleCycleAlarm(saved)
         }
     }
 
-    fun clearAllData() {
+    fun updateCycle(cycle: CycleTaskEntity) {
+        if (cycle.name.isBlank()) return
+        if (isDemoModeFlow.value) {
+            demoCyclesFlow.value = demoCyclesFlow.value.map {
+                if (it.id == cycle.id) cycle else it
+            }
+            return
+        }
+        val repo = cycleRepository ?: return
         viewModelScope.launch {
+            val updated = repo.updateCycle(cycle)
+            if (updated.reminderEnabled) {
+                onScheduleCycleAlarm(updated)
+            } else {
+                onCancelCycleAlarm(updated.id)
+            }
+        }
+    }
+
+    fun completeCycleToday(cycleId: Long) {
+        val today = DateHelper.todayEpochDay()
+        if (isDemoModeFlow.value) {
+            demoCyclesFlow.value = demoCyclesFlow.value.map {
+                if (it.id == cycleId) {
+                    it.copy(
+                        lastCompletedEpochDay = today,
+                        completedCount = it.completedCount + 1,
+                    )
+                } else {
+                    it
+                }
+            }
+            return
+        }
+        val repo = cycleRepository ?: return
+        viewModelScope.launch {
+            val updated = repo.completeCycleToday(cycleId, today)
+            if (updated != null) {
+                if (updated.reminderEnabled) {
+                    onScheduleCycleAlarm(updated)
+                } else {
+                    onCancelCycleAlarm(updated.id)
+                }
+            }
+        }
+    }
+
+    fun deleteCycle(cycleId: Long, onDeleted: () -> Unit = {}) {
+        if (isDemoModeFlow.value) {
+            demoCyclesFlow.value = demoCyclesFlow.value.filterNot { it.id == cycleId }
+            return
+        }
+        val repo = cycleRepository ?: return
+        viewModelScope.launch {
+            val deleted = repo.deleteCycle(cycleId)
+            onCancelCycleAlarm(cycleId)
+            if (deleted != null) {
+                lastDeletedCycle = deleted
+                onDeleted()
+            }
+        }
+    }
+
+    fun undoDeleteCycle() {
+        val deleted = lastDeletedCycle ?: return
+        lastDeletedCycle = null
+        val repo = cycleRepository ?: return
+        viewModelScope.launch {
+            val restored = repo.restoreCycle(deleted)
+            if (restored.reminderEnabled) {
+                onScheduleCycleAlarm(restored)
+            }
+        }
+    }
+
+    fun enterDemoMode() {
+        demoDataFlow.value = HabitCalendarRepository.buildDemoSampleData()
+        demoCyclesFlow.value = CycleRepository.buildDemoSampleCycles()
+        isDemoModeFlow.value = true
+    }
+
+    fun exitDemoMode() {
+        isDemoModeFlow.value = false
+        demoDataFlow.value = emptyList()
+        demoCyclesFlow.value = emptyList()
+    }
+
+    fun clearAllData() {
+        if (isDemoModeFlow.value) {
+            exitDemoMode()
+            return
+        }
+        viewModelScope.launch {
+            val cycleIds = cycleRepository?.getCyclesOnce()?.map { it.id }.orEmpty()
+            if (cycleIds.isNotEmpty()) {
+                onClearAllCycleAlarms(cycleIds)
+            }
             repository.clearAllData()
         }
     }
 
-    fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch {
-            themePreferences.setThemeMode(mode)
+    suspend fun exportBackupJson(): String = repository.exportBackupJson()
+
+    suspend fun importBackupJson(rawJson: String): Result<Int> {
+        return runCatching {
+            if (isDemoModeFlow.value) exitDemoMode()
+            val count = repository.importBackupJson(rawJson)
+            cycleRepository?.getCyclesOnce()?.forEach { cycle ->
+                if (cycle.reminderEnabled) onScheduleCycleAlarm(cycle)
+            }
+            count
         }
     }
 
-    fun setDynamicColor(enabled: Boolean) {
-        viewModelScope.launch {
-            themePreferences.setDynamicColor(enabled)
-        }
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { themePreferences.setThemeMode(mode) }
+    }
+
+    fun setColorStyle(style: ColorStyle) {
+        viewModelScope.launch { themePreferences.setColorStyle(style) }
+    }
+
+    fun setCustomAccentIndex(index: Int) {
+        viewModelScope.launch { themePreferences.setCustomAccentIndex(index) }
+    }
+
+    fun setPureBlack(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setPureBlack(enabled) }
+    }
+
+    fun setOutlinesEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setOutlinesEnabled(enabled) }
+    }
+
+    fun setBlurEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setBlurEnabled(enabled) }
+    }
+
+    fun setBackgroundPattern(pattern: BackgroundPattern) {
+        viewModelScope.launch { themePreferences.setBackgroundPattern(pattern) }
+    }
+
+    fun setShowGreeting(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setShowGreeting(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { themePreferences.setHapticsEnabled(enabled) }
+    }
+
+    fun setWeekStartDay(day: WeekStartDay) {
+        viewModelScope.launch { themePreferences.setWeekStartDay(day) }
+    }
+
+    fun setHasSeenOnboarding(seen: Boolean) {
+        viewModelScope.launch { themePreferences.setHasSeenOnboarding(seen) }
     }
 
     class Factory(
         private val repository: HabitCalendarRepository,
         private val themePreferences: ThemePreferencesRepository,
+        private val cycleRepository: CycleRepository? = null,
+        private val onScheduleCycleAlarm: (CycleTaskEntity) -> Unit = {},
+        private val onCancelCycleAlarm: (Long) -> Unit = {},
+        private val onClearAllCycleAlarms: (List<Long>) -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, themePreferences) as T
+            return MainViewModel(
+                repository = repository,
+                themePreferences = themePreferences,
+                cycleRepository = cycleRepository,
+                onScheduleCycleAlarm = onScheduleCycleAlarm,
+                onCancelCycleAlarm = onCancelCycleAlarm,
+                onClearAllCycleAlarms = onClearAllCycleAlarms,
+            ) as T
         }
     }
 }

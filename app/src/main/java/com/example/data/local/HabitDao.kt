@@ -16,8 +16,14 @@ interface HabitDao {
     @Query("SELECT * FROM activity_calendars ORDER BY sortOrder ASC, id ASC")
     suspend fun getCalendarsOnce(): List<ActivityCalendarEntity>
 
+    @Query("SELECT * FROM activity_calendars WHERE id = :id LIMIT 1")
+    suspend fun getCalendarByIdOnce(id: Long): ActivityCalendarEntity?
+
     @Query("SELECT * FROM day_completions")
     fun observeAllCompletions(): Flow<List<DayCompletionEntity>>
+
+    @Query("SELECT * FROM day_completions")
+    suspend fun getAllCompletionsOnce(): List<DayCompletionEntity>
 
     @Query("SELECT * FROM day_completions WHERE epochDay BETWEEN :startEpochDay AND :endEpochDay")
     suspend fun getCompletionsInRangeOnce(startEpochDay: Long, endEpochDay: Long): List<DayCompletionEntity>
@@ -37,26 +43,79 @@ interface HabitDao {
     @Query("DELETE FROM activity_calendars")
     suspend fun deleteAllCalendars()
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCompletion(completion: DayCompletionEntity): Long
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCompletions(completions: List<DayCompletionEntity>)
 
     @Query("DELETE FROM day_completions WHERE calendarId = :calendarId AND epochDay = :epochDay")
     suspend fun deleteCompletion(calendarId: Long, epochDay: Long): Int
 
-    @Query("SELECT EXISTS(SELECT 1 FROM day_completions WHERE calendarId = :calendarId AND epochDay = :epochDay)")
-    suspend fun hasCompletion(calendarId: Long, epochDay: Long): Boolean
+    @Query("SELECT * FROM day_completions WHERE calendarId = :calendarId AND epochDay = :epochDay LIMIT 1")
+    suspend fun getCompletion(calendarId: Long, epochDay: Long): DayCompletionEntity?
 
     @Transaction
     suspend fun toggleCompletion(calendarId: Long, epochDay: Long): Boolean {
-        return if (hasCompletion(calendarId, epochDay)) {
+        val cal = getCalendarByIdOnce(calendarId)
+        val existing = getCompletion(calendarId, epochDay)
+        if (cal != null && cal.isCounterMode) {
+            val goal = cal.dailyGoalCount.coerceAtLeast(2)
+            return if (existing != null && existing.countValue >= goal) {
+                deleteCompletion(calendarId, epochDay)
+                false
+            } else {
+                insertCompletion(
+                    DayCompletionEntity(
+                        calendarId = calendarId,
+                        epochDay = epochDay,
+                        countValue = goal,
+                    ),
+                )
+                true
+            }
+        }
+        return if (existing != null) {
             deleteCompletion(calendarId, epochDay)
             false
         } else {
-            insertCompletion(DayCompletionEntity(calendarId = calendarId, epochDay = epochDay))
+            insertCompletion(DayCompletionEntity(calendarId = calendarId, epochDay = epochDay, countValue = 1))
             true
+        }
+    }
+
+    @Transaction
+    suspend fun adjustCounterCompletion(calendarId: Long, epochDay: Long, delta: Int): Int {
+        val existing = getCompletion(calendarId, epochDay)
+        val current = existing?.countValue ?: 0
+        val next = (current + delta).coerceIn(0, 999)
+        if (next <= 0) {
+            if (existing != null) deleteCompletion(calendarId, epochDay)
+            return 0
+        }
+        if (existing != null) {
+            insertCompletion(existing.copy(countValue = next))
+        } else {
+            insertCompletion(DayCompletionEntity(calendarId = calendarId, epochDay = epochDay, countValue = next))
+        }
+        return next
+    }
+
+    @Transaction
+    suspend fun widgetActionToday(calendarId: Long, epochDay: Long): Boolean {
+        val cal = getCalendarByIdOnce(calendarId) ?: return false
+        return if (cal.isCounterMode) {
+            val existing = getCompletion(calendarId, epochDay)?.countValue ?: 0
+            if (existing >= cal.dailyGoalCount) {
+                deleteCompletion(calendarId, epochDay)
+                false
+            } else {
+                val next = existing + 1
+                adjustCounterCompletion(calendarId, epochDay, 1)
+                next >= cal.dailyGoalCount
+            }
+        } else {
+            toggleCompletion(calendarId, epochDay)
         }
     }
 }

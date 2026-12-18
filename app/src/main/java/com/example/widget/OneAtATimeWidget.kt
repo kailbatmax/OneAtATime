@@ -45,6 +45,8 @@ import androidx.glance.text.TextStyle
 import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppDatabase
+import com.example.data.preferences.ThemePreferencesRepository
+import com.example.data.preferences.WeekStartDay
 import com.example.data.repository.HabitCalendarRepository
 import com.example.data.repository.WidgetActivityRow
 import com.example.ui.theme.HabitPalette
@@ -52,6 +54,7 @@ import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
 import com.example.util.DateHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 val CalendarIdParamKey = ActionParameters.Key<Long>("calendar_id")
@@ -63,13 +66,15 @@ class OneAtATimeWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dao = AppDatabase.getInstance(context).habitDao()
         val repo = HabitCalendarRepository(dao)
+        val prefs = ThemePreferencesRepository(context).preferencesFlow.first()
+        val startsOnSunday = prefs.weekStartDay == WeekStartDay.SUNDAY
         val today = DateHelper.todayEpochDay()
         val initialRows = withContext(Dispatchers.IO) {
-            repo.getWidgetRowsOnce(today)
+            repo.getWidgetRowsOnce(today, startsOnSunday)
         }
 
         provideContent {
-            val rows by repo.observeWidgetRows(today).collectAsState(initial = initialRows)
+            val rows by repo.observeWidgetRows(today, startsOnSunday).collectAsState(initial = initialRows)
             GlanceTheme {
                 WidgetRootContent(
                     context = context,
@@ -184,19 +189,26 @@ private fun WidgetActivityRowItem(
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Activity color dot + name + week progress count
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
                 .clickable(actionStartActivity<MainActivity>()),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = GlanceModifier
-                        .size(8.dp)
-                        .cornerRadius(4.dp)
-                        .background(accentProvider),
-                ) {}
+                val emoji = row.calendar.emoji
+                if (!emoji.isNullOrBlank()) {
+                    Text(
+                        text = emoji,
+                        style = TextStyle(fontSize = 12.sp),
+                    )
+                } else {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(8.dp)
+                            .cornerRadius(4.dp)
+                            .background(accentProvider),
+                    ) {}
+                }
                 Spacer(modifier = GlanceModifier.width(6.dp))
                 Text(
                     text = row.calendar.name,
@@ -209,8 +221,13 @@ private fun WidgetActivityRowItem(
                 )
             }
             Spacer(modifier = GlanceModifier.height(2.dp))
+            val subText = if (row.calendar.isCounterMode) {
+                "${row.completedWeekDaysCount}/${row.calendar.weeklyGoalDays} · ${row.todayCount}/${row.calendar.dailyGoalCount}"
+            } else {
+                "${row.completedWeekDaysCount}/${row.calendar.weeklyGoalDays}"
+            }
             Text(
-                text = "${row.completedWeekDays.size}/${row.calendar.weeklyGoalDays} sem.",
+                text = subText,
                 style = TextStyle(
                     color = if (row.weeklyGoalMet) goldProvider else GlanceTheme.colors.onSurfaceVariant,
                     fontSize = 11.sp,
@@ -219,12 +236,16 @@ private fun WidgetActivityRowItem(
             )
         }
 
-        // 7-day week strip (Mon..Sun)
         Row(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             row.weekDays.forEach { day ->
-                val done = day in row.completedWeekDays
+                val dayCount = row.completedWeekCounts[day] ?: 0
+                val done = if (row.calendar.isCounterMode) {
+                    dayCount >= row.calendar.dailyGoalCount
+                } else {
+                    dayCount > 0
+                }
                 val isToday = day == todayEpochDay
                 Box(
                     modifier = GlanceModifier
@@ -234,6 +255,10 @@ private fun WidgetActivityRowItem(
                         .background(
                             when {
                                 done -> accentProvider
+                                dayCount > 0 -> ColorProvider(
+                                    day = swatch.lightColor.copy(alpha = 0.45f),
+                                    night = swatch.darkColor.copy(alpha = 0.45f),
+                                )
                                 isToday -> GlanceTheme.colors.outline
                                 else -> mutedDotProvider
                             },
@@ -244,7 +269,6 @@ private fun WidgetActivityRowItem(
 
         Spacer(modifier = GlanceModifier.width(8.dp))
 
-        // Quick 1-tap toggle button for Today
         Box(
             modifier = GlanceModifier
                 .size(34.dp)
@@ -283,7 +307,7 @@ class ToggleTodayAction : ActionCallback {
         val today = DateHelper.todayEpochDay()
         withContext(Dispatchers.IO) {
             val dao = AppDatabase.getInstance(context).habitDao()
-            dao.toggleCompletion(calendarId, today)
+            dao.widgetActionToday(calendarId, today)
         }
         OneAtATimeWidget().updateAll(context)
     }

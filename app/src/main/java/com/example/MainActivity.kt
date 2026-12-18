@@ -4,27 +4,39 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Loop
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Loop
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -32,7 +44,9 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
@@ -44,10 +58,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,16 +76,25 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.AppDatabase
+import com.example.data.local.CycleTaskEntity
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.ThemePreferencesRepository
+import com.example.data.preferences.WeekStartDay
+import com.example.data.repository.CycleRepository
 import com.example.data.repository.HabitCalendarRepository
+import com.example.notifications.CycleAlarmScheduler
 import com.example.ui.MainUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.CreateEditActivitySheet
+import com.example.ui.components.CreateEditCycleSheet
 import com.example.ui.components.DayQuickToggleSheet
-import com.example.ui.screens.CalendarsScreen
+import com.example.ui.components.ExpressiveBackground
+import com.example.ui.screens.CiclosScreen
+import com.example.ui.screens.HoyScreen
+import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProgressScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.OneAtATimeTheme
 import com.example.util.DateHelper
 import com.example.widget.OneAtATimeWidget
@@ -77,17 +102,20 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
-data object RouteCalendars
+data object RouteHoy
 
 @Serializable
-data object RouteProgress
+data object RouteCiclos
 
 @Serializable
-data object RouteSettings
+data object RouteProgreso
+
+@Serializable
+data object RouteAjustes
 
 private data class TopLevelDestination(
     val route: Any,
-    val labelRes: Int,
+    val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
     val testTag: String,
@@ -100,19 +128,36 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val appContext = applicationContext
+        CycleAlarmScheduler.ensureChannel(appContext)
         val database = AppDatabase.getInstance(appContext)
         val repository = HabitCalendarRepository(
             habitDao = database.habitDao(),
+            cycleDao = database.cycleDao(),
             onDataChangedForWidget = {
                 runCatching { OneAtATimeWidget().updateAll(appContext) }
             },
         )
+        val cycleRepository = CycleRepository(database.cycleDao())
         val themePrefs = ThemePreferencesRepository(appContext)
+        val openCiclosInitial = intent?.getStringExtra(CycleAlarmScheduler.EXTRA_OPEN_TAB) == "ciclos"
 
         setContent {
             val widthSizeClass = calculateWindowSizeClass(this).widthSizeClass
             val mainViewModel: MainViewModel = viewModel(
-                factory = MainViewModel.Factory(repository, themePrefs),
+                factory = MainViewModel.Factory(
+                    repository = repository,
+                    themePreferences = themePrefs,
+                    cycleRepository = cycleRepository,
+                    onScheduleCycleAlarm = { cycle ->
+                        CycleAlarmScheduler.scheduleCycleReminder(appContext, cycle)
+                    },
+                    onCancelCycleAlarm = { cycleId ->
+                        CycleAlarmScheduler.cancelCycleReminder(appContext, cycleId)
+                    },
+                    onClearAllCycleAlarms = { ids ->
+                        ids.forEach { CycleAlarmScheduler.cancelCycleReminder(appContext, it) }
+                    },
+                ),
             )
             val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
 
@@ -124,35 +169,77 @@ class MainActivity : ComponentActivity() {
 
             OneAtATimeTheme(
                 darkTheme = isDark,
-                dynamicColor = uiState.appearance.useDynamicColor,
+                colorStyle = uiState.appearance.colorStyle,
+                customAccentIndex = uiState.appearance.customAccentIndex,
+                pureBlack = uiState.appearance.pureBlack,
+                outlinesEnabled = uiState.appearance.outlinesEnabled,
+                blurEnabled = uiState.appearance.blurEnabled,
+                backgroundPattern = uiState.appearance.backgroundPattern,
+                hapticsEnabled = uiState.appearance.hapticsEnabled,
             ) {
-                OneAtATimeApp(
-                    uiState = uiState,
-                    isDarkTheme = isDark,
-                    widthSizeClass = widthSizeClass,
-                    viewModel = mainViewModel,
-                )
+                ExpressiveBackground {
+                    if (!uiState.isLoading) {
+                        OneAtATimeRoot(
+                            uiState = uiState,
+                            widthSizeClass = widthSizeClass,
+                            viewModel = mainViewModel,
+                            openCiclosInitial = openCiclosInitial,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun OneAtATimeApp(
+private fun OneAtATimeRoot(
     uiState: MainUiState,
-    isDarkTheme: Boolean,
     widthSizeClass: WindowWidthSizeClass,
     viewModel: MainViewModel,
+    openCiclosInitial: Boolean = false,
+) {
+    var forceShowOnboarding by remember { mutableStateOf(false) }
+
+    if (!uiState.appearance.hasSeenOnboarding || forceShowOnboarding) {
+        OnboardingScreen(
+            onFinish = {
+                forceShowOnboarding = false
+                if (!uiState.appearance.hasSeenOnboarding) {
+                    viewModel.setHasSeenOnboarding(true)
+                }
+            },
+        )
+        return
+    }
+
+    OneAtATimeApp(
+        uiState = uiState,
+        widthSizeClass = widthSizeClass,
+        viewModel = viewModel,
+        openCiclosInitial = openCiclosInitial,
+        onReplayOnboarding = { forceShowOnboarding = true },
+    )
+}
+
+@Composable
+private fun OneAtATimeApp(
+    uiState: MainUiState,
+    widthSizeClass: WindowWidthSizeClass,
+    viewModel: MainViewModel,
+    openCiclosInitial: Boolean,
+    onReplayOnboarding: () -> Unit,
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     var showCreateEditSheet by remember { mutableStateOf(false) }
     var editingCalendar by remember { mutableStateOf<ActivityCalendarEntity?>(null) }
+    var showCreateEditCycleSheet by remember { mutableStateOf(false) }
+    var editingCycle by remember { mutableStateOf<CycleTaskEntity?>(null) }
     var selectedDayForSheet by remember { mutableStateOf<Long?>(null) }
 
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
@@ -161,30 +248,38 @@ private fun OneAtATimeApp(
     val destinations = remember {
         listOf(
             TopLevelDestination(
-                route = RouteCalendars,
-                labelRes = R.string.nav_calendars,
-                selectedIcon = Icons.Rounded.CalendarMonth,
-                unselectedIcon = Icons.Outlined.CalendarMonth,
-                testTag = "nav_calendars",
+                route = RouteHoy,
+                label = "Hoy",
+                selectedIcon = Icons.Rounded.Today,
+                unselectedIcon = Icons.Outlined.Today,
+                testTag = "nav_hoy",
             ),
             TopLevelDestination(
-                route = RouteProgress,
-                labelRes = R.string.nav_progress,
+                route = RouteCiclos,
+                label = "Ciclos",
+                selectedIcon = Icons.Rounded.Loop,
+                unselectedIcon = Icons.Outlined.Loop,
+                testTag = "nav_ciclos",
+            ),
+            TopLevelDestination(
+                route = RouteProgreso,
+                label = "Progreso",
                 selectedIcon = Icons.Rounded.BarChart,
                 unselectedIcon = Icons.Outlined.BarChart,
-                testTag = "nav_progress",
+                testTag = "nav_progreso",
             ),
             TopLevelDestination(
-                route = RouteSettings,
-                labelRes = R.string.nav_settings,
+                route = RouteAjustes,
+                label = "Ajustes",
                 selectedIcon = Icons.Rounded.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
-                testTag = "nav_settings",
+                testTag = "nav_ajustes",
             ),
         )
     }
 
-    val isOnCalendars = currentDestination?.hasRoute<RouteCalendars>() ?: true
+    val isOnHoy = currentDestination?.hasRoute<RouteHoy>() ?: !openCiclosInitial
+    val isOnCiclos = currentDestination?.hasRoute<RouteCiclos>() ?: openCiclosInitial
 
     fun navigateTo(route: Any) {
         navController.navigate(route) {
@@ -196,159 +291,222 @@ private fun OneAtATimeApp(
         }
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            if (isOnCalendars && uiState.calendars.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        editingCalendar = null
-                        showCreateEditSheet = true
-                    },
-                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text(stringResource(R.string.new_activity)) },
-                    modifier = Modifier.testTag("fab_new_activity"),
-                )
-            }
-        },
-        bottomBar = {
-            if (!useRail) {
-                NavigationBar {
-                    destinations.forEach { dest ->
-                        val selected = when (dest.route) {
-                            is RouteCalendars -> currentDestination?.hasRoute<RouteCalendars>() == true
-                            is RouteProgress -> currentDestination?.hasRoute<RouteProgress>() == true
-                            is RouteSettings -> currentDestination?.hasRoute<RouteSettings>() == true
-                            else -> false
-                        }
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { navigateTo(dest.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = stringResource(dest.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(dest.labelRes)) },
-                            modifier = Modifier.testTag(dest.testTag),
-                        )
-                    }
-                }
-            }
-        },
-    ) { innerPadding ->
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-        ) {
-            if (useRail) {
-                NavigationRail {
-                    Spacer(Modifier.weight(0.1f))
-                    destinations.forEach { dest ->
-                        val selected = when (dest.route) {
-                            is RouteCalendars -> currentDestination?.hasRoute<RouteCalendars>() == true
-                            is RouteProgress -> currentDestination?.hasRoute<RouteProgress>() == true
-                            is RouteSettings -> currentDestination?.hasRoute<RouteSettings>() == true
-                            else -> false
-                        }
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { navigateTo(dest.route) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                    contentDescription = stringResource(dest.labelRes),
-                                )
-                            },
-                            label = { Text(stringResource(dest.labelRes)) },
-                            modifier = Modifier.testTag(dest.testTag),
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+    fun isDestSelected(route: Any): Boolean = when (route) {
+        is RouteHoy -> currentDestination?.hasRoute<RouteHoy>() == true
+        is RouteCiclos -> currentDestination?.hasRoute<RouteCiclos>() == true
+        is RouteProgreso -> currentDestination?.hasRoute<RouteProgreso>() == true
+        is RouteAjustes -> currentDestination?.hasRoute<RouteAjustes>() == true
+        else -> false
+    }
 
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = if (useRail) 0.dp else 84.dp),
+                )
+            },
+            floatingActionButton = {
+                if (isOnHoy && uiState.calendars.isNotEmpty()) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingCalendar = null
+                            showCreateEditSheet = true
+                        },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Nueva actividad", maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .padding(bottom = if (useRail) 0.dp else 84.dp)
+                            .testTag("fab_new_activity"),
+                    )
+                } else if (isOnCiclos && uiState.cycles.isNotEmpty()) {
+                    ExtendedFloatingActionButton(
+                        onClick = {
+                            editingCycle = null
+                            showCreateEditCycleSheet = true
+                        },
+                        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                        text = { Text("Nuevo ciclo", maxLines = 1, softWrap = false) },
+                        modifier = Modifier
+                            .padding(bottom = if (useRail) 0.dp else 84.dp)
+                            .testTag("fab_new_cycle"),
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
             ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = RouteCalendars,
-                    modifier = if (isExpandedLayout) {
-                        Modifier.widthIn(max = 1100.dp)
-                    } else {
-                        Modifier.widthIn(max = 680.dp)
-                    },
+                if (useRail) {
+                    NavigationRail(containerColor = Color.Transparent) {
+                        Spacer(Modifier.weight(0.1f))
+                        destinations.forEach { dest ->
+                            val selected = isDestSelected(dest.route)
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateTo(dest.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label,
+                                    )
+                                },
+                                label = { Text(dest.label, maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag(dest.testTag),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    composable<RouteCalendars> {
-                        CalendarsScreen(
-                            uiState = uiState,
-                            isDarkTheme = isDarkTheme,
-                            isExpandedLayout = isExpandedLayout,
-                            onViewModeChange = viewModel::setViewMode,
-                            onPreviousMonth = { viewModel.changeMonth(-1) },
-                            onNextMonth = { viewModel.changeMonth(1) },
-                            onResetToday = viewModel::resetToCurrentMonth,
-                            onOpenDaySheet = { day -> selectedDayForSheet = day },
-                            onToggleDay = viewModel::toggleCompletion,
-                            onCreateNewClick = {
-                                editingCalendar = null
-                                showCreateEditSheet = true
-                            },
-                            onEditCalendarClick = { cal ->
-                                editingCalendar = cal
-                                showCreateEditSheet = true
-                            },
-                            onLoadDemoData = viewModel::seedSampleData,
-                        )
-                    }
-                    composable<RouteProgress> {
-                        ProgressScreen(
-                            uiState = uiState,
-                            isDarkTheme = isDarkTheme,
-                            isExpandedLayout = isExpandedLayout,
-                            onSelectFilterCalendar = viewModel::setFilterCalendar,
-                            onSelectRange = viewModel::setProgressRange,
-                            onOpenDaySheet = { day -> selectedDayForSheet = day },
-                        )
-                    }
-                    composable<RouteSettings> {
-                        SettingsScreen(
-                            uiState = uiState,
-                            isDarkTheme = isDarkTheme,
-                            onSetThemeMode = viewModel::setThemeMode,
-                            onSetDynamicColor = viewModel::setDynamicColor,
-                            onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
-                            onSeedSampleData = viewModel::seedSampleData,
-                            onClearAllData = viewModel::clearAllData,
-                        )
+                    NavHost(
+                        navController = navController,
+                        startDestination = if (openCiclosInitial) RouteCiclos else RouteHoy,
+                        modifier = if (isExpandedLayout) {
+                            Modifier.widthIn(max = 1100.dp)
+                        } else {
+                            Modifier.widthIn(max = 680.dp)
+                        },
+                    ) {
+                        composable<RouteHoy> {
+                            HoyScreen(
+                                uiState = uiState,
+                                isExpandedLayout = isExpandedLayout,
+                                onViewModeChange = viewModel::setHoyViewMode,
+                                onPreviousMonth = { viewModel.changeMonth(-1) },
+                                onNextMonth = { viewModel.changeMonth(1) },
+                                onResetToday = viewModel::resetToCurrentMonth,
+                                onOpenDaySheet = { day -> selectedDayForSheet = day },
+                                onToggleDay = viewModel::toggleCompletion,
+                                onAdjustCounter = viewModel::adjustCounter,
+                                onCreateNewClick = {
+                                    editingCalendar = null
+                                    showCreateEditSheet = true
+                                },
+                                onEditCalendarClick = { cal ->
+                                    editingCalendar = cal
+                                    showCreateEditSheet = true
+                                },
+                                onEnterDemoMode = viewModel::enterDemoMode,
+                                onExitDemoMode = viewModel::exitDemoMode,
+                            )
+                        }
+                        composable<RouteCiclos> {
+                            CiclosScreen(
+                                uiState = uiState,
+                                isExpandedLayout = isExpandedLayout,
+                                onCompleteCycleToday = { cycleId ->
+                                    viewModel.completeCycleToday(cycleId)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = "Ciclo reiniciado desde hoy",
+                                            duration = SnackbarDuration.Short,
+                                        )
+                                    }
+                                },
+                                onCreateCycleClick = {
+                                    editingCycle = null
+                                    showCreateEditCycleSheet = true
+                                },
+                                onEditCycleClick = { cycle ->
+                                    editingCycle = cycle
+                                    showCreateEditCycleSheet = true
+                                },
+                                onEnterDemoMode = viewModel::enterDemoMode,
+                                onExitDemoMode = viewModel::exitDemoMode,
+                            )
+                        }
+                        composable<RouteProgreso> {
+                            ProgressScreen(
+                                uiState = uiState,
+                                isExpandedLayout = isExpandedLayout,
+                                onSelectFilterCalendar = viewModel::setFilterCalendar,
+                                onSelectRange = viewModel::setProgressRange,
+                                onOpenDaySheet = { day -> selectedDayForSheet = day },
+                            )
+                        }
+                        composable<RouteAjustes> {
+                            SettingsScreen(
+                                uiState = uiState,
+                                onSetThemeMode = viewModel::setThemeMode,
+                                onSetColorStyle = viewModel::setColorStyle,
+                                onSetCustomAccentIndex = viewModel::setCustomAccentIndex,
+                                onSetPureBlack = viewModel::setPureBlack,
+                                onSetOutlinesEnabled = viewModel::setOutlinesEnabled,
+                                onSetBlurEnabled = viewModel::setBlurEnabled,
+                                onSetBackgroundPattern = viewModel::setBackgroundPattern,
+                                onSetShowGreeting = viewModel::setShowGreeting,
+                                onSetHapticsEnabled = viewModel::setHapticsEnabled,
+                                onSetWeekStartDay = viewModel::setWeekStartDay,
+                                onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
+                                onShowOnboarding = onReplayOnboarding,
+                                onEnterDemoMode = viewModel::enterDemoMode,
+                                onExitDemoMode = viewModel::exitDemoMode,
+                                onExportBackupJson = viewModel::exportBackupJson,
+                                onImportBackupJson = viewModel::importBackupJson,
+                                onClearAllData = viewModel::clearAllData,
+                                onShowMessage = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        // Floating Pill (Capsule) Bottom Navigation Bar for Compact screens
+        if (!useRail) {
+            FloatingPillBottomNav(
+                destinations = destinations,
+                isSelected = { isDestSelected(it) },
+                onSelect = { navigateTo(it) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
     if (showCreateEditSheet) {
         CreateEditActivitySheet(
             editingCalendar = editingCalendar,
-            isDarkTheme = isDarkTheme,
             onDismiss = { showCreateEditSheet = false },
-            onSave = { name, iconKey, colorIndex, weeklyGoalDays, showInWidget ->
+            onSave = { name, subtitle, iconKey, emoji, colorIndex, weeklyGoalDays, habitMode, dailyGoalCount, showInWidget ->
                 val target = editingCalendar
                 if (target == null) {
-                    viewModel.createCalendar(name, iconKey, colorIndex, weeklyGoalDays, showInWidget)
+                    viewModel.createCalendar(
+                        name = name,
+                        subtitle = subtitle,
+                        iconKey = iconKey,
+                        emoji = emoji,
+                        colorIndex = colorIndex,
+                        weeklyGoalDays = weeklyGoalDays,
+                        habitMode = habitMode,
+                        dailyGoalCount = dailyGoalCount,
+                        showInWidget = showInWidget,
+                    )
                 } else {
                     viewModel.updateCalendar(
                         target.copy(
                             name = name,
+                            subtitle = subtitle,
                             iconKey = iconKey,
+                            emoji = emoji,
                             colorIndex = colorIndex,
                             weeklyGoalDays = weeklyGoalDays,
+                            habitMode = habitMode.name,
+                            dailyGoalCount = dailyGoalCount,
                             showInWidget = showInWidget,
                         ),
                     )
@@ -361,8 +519,8 @@ private fun OneAtATimeApp(
                     viewModel.deleteCalendar(id) {
                         scope.launch {
                             val result = snackbarHostState.showSnackbar(
-                                message = context.getString(R.string.activity_deleted),
-                                actionLabel = context.getString(R.string.undo),
+                                message = "Actividad eliminada",
+                                actionLabel = "Deshacer",
                                 duration = SnackbarDuration.Short,
                             )
                             if (result == SnackbarResult.ActionPerformed) {
@@ -377,16 +535,179 @@ private fun OneAtATimeApp(
 
     selectedDayForSheet?.let { day ->
         if (uiState.calendars.isNotEmpty()) {
-            val weekStart = DateHelper.startOfWeekEpochDay(day)
+            val startsOnSunday = uiState.appearance.weekStartDay == WeekStartDay.SUNDAY
+            val weekStart = DateHelper.startOfWeekEpochDay(day, startsOnSunday)
             val weeklyMetList = uiState.weeklyGoalsMetByWeekStart[weekStart].orEmpty()
             DayQuickToggleSheet(
                 epochDay = day,
                 calendars = uiState.calendars,
                 weeklyMetInWeek = weeklyMetList,
-                isDarkTheme = isDarkTheme,
                 onToggleDay = viewModel::toggleCompletion,
+                onAdjustCounter = viewModel::adjustCounter,
                 onDismiss = { selectedDayForSheet = null },
             )
+        }
+    }
+
+    if (showCreateEditCycleSheet) {
+        CreateEditCycleSheet(
+            editingCycle = editingCycle,
+            onDismiss = { showCreateEditCycleSheet = false },
+            onSave = { name, subtitle, iconKey, emoji, colorIndex, intervalDays, reminderEnabled, reminderHour, reminderMinute, scheduleType, daysBefore, weekdaysMask, reminderMessage, snoozeMinutes ->
+                val target = editingCycle
+                if (target == null) {
+                    viewModel.createCycle(
+                        name = name,
+                        subtitle = subtitle,
+                        iconKey = iconKey,
+                        emoji = emoji,
+                        colorIndex = colorIndex,
+                        intervalDays = intervalDays,
+                        reminderEnabled = reminderEnabled,
+                        reminderHour = reminderHour,
+                        reminderMinute = reminderMinute,
+                        reminderScheduleType = scheduleType,
+                        reminderDaysBefore = daysBefore,
+                        reminderWeekdaysMask = weekdaysMask,
+                        reminderMessage = reminderMessage,
+                        snoozeMinutes = snoozeMinutes,
+                    )
+                } else {
+                    viewModel.updateCycle(
+                        target.copy(
+                            name = name,
+                            subtitle = subtitle,
+                            iconKey = iconKey,
+                            emoji = emoji,
+                            colorIndex = colorIndex,
+                            intervalDays = intervalDays,
+                            reminderEnabled = reminderEnabled,
+                            reminderHour = reminderHour,
+                            reminderMinute = reminderMinute,
+                            reminderScheduleType = scheduleType.name,
+                            reminderDaysBefore = daysBefore,
+                            reminderWeekdaysMask = weekdaysMask,
+                            reminderMessage = reminderMessage,
+                            snoozeMinutes = snoozeMinutes,
+                        ),
+                    )
+                }
+                showCreateEditCycleSheet = false
+            },
+            onDelete = editingCycle?.let { target ->
+                { id ->
+                    showCreateEditCycleSheet = false
+                    viewModel.deleteCycle(id) {
+                        scope.launch {
+                            val result = snackbarHostState.showSnackbar(
+                                message = "Ciclo eliminado",
+                                actionLabel = "Deshacer",
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                viewModel.undoDeleteCycle()
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FloatingPillBottomNav(
+    destinations: List<TopLevelDestination>,
+    isSelected: (Any) -> Boolean,
+    onSelect: (Any) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val style = LocalExpressiveStyle.current
+    val containerColor = if (style.effectiveBlurEnabled) {
+        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderStroke = if (style.outlinesEnabled) {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f))
+    } else if (style.effectiveBlurEnabled) {
+        BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+    } else {
+        null
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = containerColor,
+            border = borderStroke,
+            tonalElevation = if (style.pureBlack) 0.dp else 6.dp,
+            shadowElevation = if (style.pureBlack) 0.dp else 8.dp,
+            modifier = Modifier.widthIn(max = 520.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                destinations.forEach { dest ->
+                    val selected = isSelected(dest.route)
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            Color.Transparent
+                        },
+                        label = "nav_pill_bg",
+                    )
+                    val contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(50))
+                            .background(pillBg)
+                            .clickable { onSelect(dest.route) }
+                            .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .testTag(dest.testTag),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                contentDescription = dest.label,
+                                tint = contentColor,
+                                modifier = Modifier.size(21.dp),
+                            )
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentColor,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

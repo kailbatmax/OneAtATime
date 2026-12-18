@@ -2,3 +2,4 @@
 -keepclassmembers class com.example.widget.** {
     public <init>();
 }
+-keep class com.example.notifications.** { *; }
