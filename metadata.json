@@ -1,0 +1,6 @@
+{
+  "name": "One at a time",
+  "description": "Tracker visual de hábitos y actividades diarias con múltiples calendarios, colores acumulados por metas semanales, gráficos interactivos, widget de inicio, Material Design 3 y Room offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

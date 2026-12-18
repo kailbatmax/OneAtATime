@@ -1,0 +1,93 @@
+<resources>
+    <string name="app_name">One at a time</string>
+    <string name="widget_name">Progreso semanal</string>
+    <string name="widget_description">Marca rápidamente tus actividades de hoy y revisa el progreso semanal de tus hábitos.</string>
+
+    <!-- Navigation -->
+    <string name="nav_calendars">Calendarios</string>
+    <string name="nav_progress">Progreso</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- Calendars Screen -->
+    <string name="calendars_title">One at a time</string>
+    <string name="view_mode_combined">Acumulado</string>
+    <string name="view_mode_individual">Individuales</string>
+    <string name="new_activity">Nueva actividad</string>
+    <string name="edit_activity">Editar actividad</string>
+    <string name="today_label">Hoy</string>
+    <string name="weekly_goal_label">Meta semanal</string>
+    <string name="weekly_goal_met">Meta semanal lograda</string>
+    <string name="weekly_goals_met_count">%1$d metas esta semana</string>
+    <string name="streak_days_count">%1$d días</string>
+    <string name="completed_today_count">%1$d/%2$d hoy</string>
+    <string name="prev_month">Mes anterior</string>
+    <string name="next_month">Mes siguiente</string>
+    <string name="empty_title">Empieza tu primer calendario</string>
+    <string name="empty_subtitle">Crea calendarios para tus actividades y marca cada día completado con un solo toque.</string>
+    <string name="empty_cta">Crear actividad</string>
+    <string name="load_demo_data">Cargar ejemplo</string>
+    <string name="tap_day_hint">Toca un día para marcar o revisar</string>
+    <string name="accumulated_legend_title">Leyenda semanal</string>
+    <string name="accumulated_legend_desc">Los colores muestran tus actividades completadas y las barras doradas marcan semanas con metas logradas.</string>
+
+    <!-- Day Quick Sheet -->
+    <string name="day_sheet_subtitle">Marca las actividades completadas en esta fecha</string>
+    <string name="mark_completed">Marcar como completado</string>
+    <string name="completed_badge">Completado</string>
+
+    <!-- Create / Edit Activity Sheet -->
+    <string name="activity_name_label">Nombre de la actividad</string>
+    <string name="activity_name_placeholder">Ej. Gimnasio, Correr, Yoga</string>
+    <string name="activity_name_error">Escribe un nombre para la actividad</string>
+    <string name="choose_icon">Ícono</string>
+    <string name="choose_color">Color del calendario</string>
+    <string name="weekly_goal_days_format">%1$d días por semana</string>
+    <string name="show_in_widget_label">Mostrar en widget de inicio</string>
+    <string name="show_in_widget_hint">Muestra hasta 3 actividades prioritarias en el widget</string>
+    <string name="save_activity">Guardar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="delete_activity">Eliminar actividad</string>
+    <string name="activity_deleted">Actividad eliminada</string>
+    <string name="undo">Deshacer</string>
+
+    <!-- Progress Screen -->
+    <string name="progress_title">Progreso</string>
+    <string name="rings_card_title">Anillos de cumplimiento</string>
+    <string name="ring_today">Hoy</string>
+    <string name="ring_weekly_goals">Metas sem.</string>
+    <string name="ring_consistency">Mes</string>
+    <string name="bars_card_title">Actividad diaria acumulada</string>
+    <string name="range_7_days">7 días</string>
+    <string name="range_14_days">14 días</string>
+    <string name="range_30_days">30 días</string>
+    <string name="filter_all">Todas</string>
+    <string name="heatmap_card_title">Mapa de calor (12 semanas)</string>
+    <string name="heatmap_less">Menos</string>
+    <string name="heatmap_more">Más</string>
+    <string name="kpi_best_streak">Mejor racha</string>
+    <string name="kpi_weekly_goals">Metas logradas</string>
+    <string name="kpi_total_marks">Días marcados</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_appearance">Apariencia Material You</string>
+    <string name="settings_dynamic_color">Colores dinámicos</string>
+    <string name="settings_dynamic_color_desc">Adapta la interfaz al fondo de pantalla (Android 12+)</string>
+    <string name="settings_theme_mode">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="settings_widget_section">Actividades en el Widget</string>
+    <string name="settings_widget_desc">Elige hasta 3 actividades visibles para marcar rápidamente y ver su semana desde el escritorio.</string>
+    <string name="settings_data_section">Datos locales (Room)</string>
+    <string name="settings_seed_demo">Agregar datos de ejemplo</string>
+    <string name="settings_clear_all">Borrar todo el historial</string>
+    <string name="settings_clear_confirm_title">¿Borrar todos los datos?</string>
+    <string name="settings_clear_confirm_body">Se eliminarán todos tus calendarios y días marcados de este dispositivo.</string>
+    <string name="confirm">Confirmar</string>
+
+    <!-- Widget -->
+    <string name="widget_title">Esta semana</string>
+    <string name="widget_empty">Crea actividades en One at a time para ver tu semana aquí</string>
+    <string name="widget_toggle_cd">Alternar completado de hoy</string>
+</resources>
