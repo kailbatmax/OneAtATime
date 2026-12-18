@@ -260,6 +260,30 @@ object CycleAlarmScheduler {
         }
     }
 
+    const val DEMO_CYCLE_ID = 999_999L
+
+    fun showDemoCycleNotification(context: Context): Boolean {
+        ensureChannel(context)
+        if (!hasNotificationPermission(context)) return false
+        val today = DateHelper.todayEpochDay()
+        val sample = CycleTaskEntity(
+            id = DEMO_CYCLE_ID,
+            name = "Ejemplo: Regar plantas",
+            subtitle = "Notificación de prueba",
+            emoji = "🪴",
+            intervalDays = 7,
+            lastCompletedEpochDay = today - 7,
+            reminderEnabled = true,
+            reminderHour = 9,
+            reminderMinute = 0,
+            reminderMessage = "Así lucen tus recordatorios · Prueba los botones de abajo",
+            snoozeMinutes = 30,
+            createdAtEpochDay = today - 7,
+        )
+        showCycleNotification(context, sample)
+        return true
+    }
+
     private fun showAlarmPendingIntent(
         context: Context,
         cycleId: Long,

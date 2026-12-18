@@ -35,9 +35,13 @@ import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.rounded.ViewWeek
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -60,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -109,6 +114,8 @@ fun HoyScreen(
     onMoveCalendarUp: (Long) -> Unit = {},
     onMoveCalendarDown: (Long) -> Unit = {},
     openTodayNoteRequestId: Int = 0,
+    onOpenArchivedClick: () -> Unit = {},
+    onTestDemoNotification: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -130,8 +137,10 @@ fun HoyScreen(
 
     if (uiState.calendars.isEmpty() && !uiState.isLoading) {
         EmptyHoyView(
+            archivedCount = uiState.archivedCalendars.size,
             onCreateNewClick = onCreateNewClick,
             onEnterDemoMode = onEnterDemoMode,
+            onOpenArchivedClick = onOpenArchivedClick,
             modifier = modifier,
         )
         return
@@ -159,7 +168,10 @@ fun HoyScreen(
         ) {
         if (uiState.isDemoMode) {
             item {
-                DemoModeBanner(onExitDemoMode = onExitDemoMode)
+                DemoModeBanner(
+                    onExitDemoMode = onExitDemoMode,
+                    onTestDemoNotification = onTestDemoNotification,
+                )
             }
         }
 
@@ -244,6 +256,11 @@ fun HoyScreen(
                 }
 
                 // Celebration micro-reward banner when all daily habits are done
+                val celebScale by animateFloatAsState(
+                    targetValue = if (allDoneToday) 1f else 0.94f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "all_done_scale",
+                )
                 AnimatedVisibility(
                     visible = allDoneToday,
                     enter = expandVertically() + fadeIn(),
@@ -255,6 +272,7 @@ fun HoyScreen(
                         border = style.cardBorder(),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .scale(celebScale)
                             .testTag("all_done_today_banner"),
                     ) {
                         Row(
@@ -524,6 +542,37 @@ fun HoyScreen(
             )
         }
 
+        // Discreet button to view/restore archived habits
+        item {
+            val archivedHabitsCount = uiState.archivedCalendars.size
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                TextButton(
+                    onClick = {
+                        HapticEngine.click(context, style.hapticsEnabled, view)
+                        onOpenArchivedClick()
+                    },
+                    modifier = Modifier.testTag("hoy_archived_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Inventory2,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (archivedHabitsCount > 0) "Ver archivados ($archivedHabitsCount)" else "Ver archivados",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+
         // Extra bottom padding so floating pill nav + FAB never obscure last card
         item {
             Spacer(Modifier.height(140.dp))
@@ -676,8 +725,10 @@ private fun DailyNoteCard(
 
 @Composable
 private fun EmptyHoyView(
+    archivedCount: Int,
     onCreateNewClick: () -> Unit,
     onEnterDemoMode: () -> Unit,
+    onOpenArchivedClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -767,6 +818,17 @@ private fun EmptyHoyView(
                         Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Explorar datos de prueba", maxLines = 1, softWrap = false)
+                    }
+
+                    if (archivedCount > 0) {
+                        TextButton(
+                            onClick = onOpenArchivedClick,
+                            modifier = Modifier.testTag("hoy_archived_button"),
+                        ) {
+                            Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Ver archivados ($archivedCount)", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             }

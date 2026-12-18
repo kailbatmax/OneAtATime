@@ -15,8 +15,12 @@ class CycleAlarmReceiver : BroadcastReceiver() {
         if (cycleId <= 0L) return
 
         val action = intent.action ?: return
-        val pendingResult = goAsync()
         val appContext = context.applicationContext
+        if (cycleId == CycleAlarmScheduler.DEMO_CYCLE_ID) {
+            CycleAlarmScheduler.dismissNotification(appContext, cycleId)
+            return
+        }
+        val pendingResult = goAsync()
 
         CoroutineScope(Dispatchers.IO).launch {
             try {

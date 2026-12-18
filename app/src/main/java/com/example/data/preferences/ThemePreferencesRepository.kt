@@ -38,6 +38,7 @@ enum class BackgroundPattern(val label: String) {
     BOTANICAL("Botánico"),
     BLOBS("Orgánico"),
     SHAPES("Formas"),
+    RANDOM("Aleatorio"),
 }
 
 enum class WeekStartDay {
@@ -145,7 +146,7 @@ class ThemePreferencesRepository(private val context: Context) {
             weekStartDay = weekStart,
             uiScale = (prefs[Keys.UI_SCALE] ?: 1.0f).coerceIn(0.80f, 1.15f),
             cardSkin = skin,
-            surfaceOpacity = (prefs[Keys.SURFACE_OPACITY] ?: 1.0f).coerceIn(0.30f, 1.0f),
+            surfaceOpacity = (prefs[Keys.SURFACE_OPACITY] ?: 1.0f).coerceIn(0.15f, 1.0f),
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
             hasSeenCiclosHint = prefs[Keys.HAS_SEEN_CICLOS_HINT] ?: false,
             hasSeenProgresoHint = prefs[Keys.HAS_SEEN_PROGRESO_HINT] ?: false,
@@ -221,7 +222,7 @@ class ThemePreferencesRepository(private val context: Context) {
     }
 
     suspend fun setSurfaceOpacity(opacity: Float) {
-        context.dataStore.edit { it[Keys.SURFACE_OPACITY] = opacity.coerceIn(0.30f, 1.0f) }
+        context.dataStore.edit { it[Keys.SURFACE_OPACITY] = opacity.coerceIn(0.15f, 1.0f) }
     }
 
     suspend fun setHasSeenOnboarding(seen: Boolean) {

@@ -159,7 +159,7 @@ object SummaryImageExporter {
         primaryArgb: Int,
     ): Bitmap {
         val width = 1080
-        val height = 1350
+        val height = 1920 // Vertical 9:16 Instagram Stories format
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
@@ -169,70 +169,165 @@ object SummaryImageExporter {
             3 -> Color.rgb(56, 189, 248)
             else -> primaryArgb
         }
-        val bg = if (isDark) Color.rgb(10, 14, 19) else Color.rgb(16, 21, 28)
-        canvas.drawColor(bg)
 
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(20, 26, 35) }
+        // Vertical gradient backdrop matching RewindDialog in-app aesthetic
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.LinearGradient(
+                0f,
+                0f,
+                0f,
+                height.toFloat(),
+                intArrayOf(
+                    Color.rgb(9, 13, 18),
+                    Color.rgb(
+                        (Color.red(accent) * 0.24f + 9f * 0.76f).toInt(),
+                        (Color.green(accent) * 0.24f + 13f * 0.76f).toInt(),
+                        (Color.blue(accent) * 0.24f + 18f * 0.76f).toInt(),
+                    ),
+                    Color.rgb(5, 7, 9),
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+
+        // 4-step Story progress bar at top
+        val segGap = 14f
+        val segLeft = 72f
+        val segW = (width - 144f - segGap * 3f) / 4f
+        val segPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 4) {
+            segPaint.color = if (i <= cardIndex) Color.WHITE else withAlpha(Color.WHITE, 0.24f)
+            val l = segLeft + i * (segW + segGap)
+            canvas.drawRoundRect(RectF(l, 96f, l + segW, 108f), 6f, 6f, segPaint)
+        }
+
+        // Inner Story Card with subtle radial glow & accent border
+        val rect = RectF(64f, 176f, width - 64f, height - 140f)
+        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(16, 21, 28) }
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                width / 2f,
+                height * 0.46f,
+                620f,
+                intArrayOf(withAlpha(accent, 0.24f), Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
         val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = withAlpha(accent, 0.55f)
             style = Paint.Style.STROKE
-            strokeWidth = 5f
+            strokeWidth = 4f
         }
-        val rect = RectF(64f, 64f, width - 64f, height - 64f)
-        canvas.drawRoundRect(rect, 56f, 56f, cardPaint)
-        canvas.drawRoundRect(rect, 56f, 56f, borderPaint)
+        canvas.drawRoundRect(rect, 68f, 68f, cardPaint)
+        canvas.drawRoundRect(rect, 68f, 68f, glowPaint)
+        canvas.drawRoundRect(rect, 68f, 68f, borderPaint)
 
         val tagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = accent
             textSize = 36f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
+            letterSpacing = 0.08f
         }
         val bigPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 160f
+            textSize = 210f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 68f
+            textSize = 78f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(205, 213, 222)
-            textSize = 40f
+            color = Color.rgb(214, 222, 232)
+            textSize = 44f
             textAlign = Paint.Align.CENTER
         }
+        val smallPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(188, 198, 210)
+            textSize = 34f
+            textAlign = Paint.Align.CENTER
+        }
+        val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val badgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(accent, 0.18f) }
         val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(140, 150, 165)
-            textSize = 30f
+            color = withAlpha(Color.WHITE, 0.48f)
+            textSize = 32f
+            textAlign = Paint.Align.CENTER
+        }
+        val iconSymbolPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = accent
+            textSize = 86f
             textAlign = Paint.Align.CENTER
         }
 
         val cx = width / 2f
-        canvas.drawText("REWIND ${rewind.year}", cx, 180f, tagPaint)
+        canvas.drawText("✦ REWIND ${rewind.year}", cx, 290f, tagPaint)
+
+        // Hero icon circle/rounded badge matching in-app RewindStoryCard
+        val badgeY = 580f
+        if (cardIndex == 1) {
+            canvas.drawRoundRect(RectF(cx - 105f, badgeY - 105f, cx + 105f, badgeY + 105f), 58f, 58f, badgePaint)
+            canvas.drawText(rewind.topHabitEmoji?.takeIf { it.isNotBlank() } ?: "🏆", cx, badgeY + 32f, iconSymbolPaint)
+        } else {
+            canvas.drawCircle(cx, badgeY, 102f, badgePaint)
+            val glyph = when (cardIndex) {
+                0 -> "✓"
+                2 -> "🔥"
+                else -> "📅"
+            }
+            canvas.drawText(glyph, cx, badgeY + 30f, iconSymbolPaint)
+        }
 
         when (cardIndex) {
             0 -> {
-                canvas.drawText("TOTAL COMPLETADOS", cx, 420f, tagPaint)
-                canvas.drawText("${rewind.totalCompletions}", cx, 620f, bigPaint)
-                canvas.drawText("${rewind.consistencyPercent}% constancia anual", cx, 720f, tagPaint)
-                canvas.drawText("${rewind.activeDaysCount} días con actividad", cx, 800f, bodyPaint)
-                canvas.drawText("${rewind.weeklyGoalsMetTotal} metas semanales logradas", cx, 860f, bodyPaint)
+                canvas.drawText("TOTAL DE HÁBITOS COMPLETADOS", cx, 810f, tagPaint)
+                canvas.drawText("${rewind.totalCompletions}", cx, 1050f, bigPaint)
+                canvas.drawText("marcas completadas en ${rewind.year}", cx, 1140f, bodyPaint)
+
+                // Accent pill
+                pillBgPaint.color = withAlpha(accent, 0.22f)
+                val pillRect = RectF(cx - 290f, 1215f, cx + 290f, 1300f)
+                canvas.drawRoundRect(pillRect, 45f, 45f, pillBgPaint)
+                canvas.drawText("${rewind.consistencyPercent}% constancia anual", cx, 1272f, tagPaint)
+
+                // Soft summary box
+                pillBgPaint.color = withAlpha(Color.WHITE, 0.08f)
+                val boxRect = RectF(130f, 1365f, width - 130f, 1495f)
+                canvas.drawRoundRect(boxRect, 36f, 36f, pillBgPaint)
+                canvas.drawText("${rewind.activeDaysCount} días con actividad", cx, 1420f, smallPaint)
+                canvas.drawText("${rewind.weeklyGoalsMetTotal} metas semanales logradas", cx, 1468f, smallPaint)
             }
             1 -> {
-                canvas.drawText("HÁBITO CON MAYOR CONSTANCIA", cx, 420f, tagPaint)
-                val habitLabel = (rewind.topHabitEmoji?.plus(" ") ?: "") + (rewind.topHabitName ?: "Sin registros")
-                canvas.drawText(habitLabel.take(24), cx, 570f, titlePaint)
-                canvas.drawText("${rewind.topHabitCount} días completados", cx, 665f, bodyPaint)
+                canvas.drawText("HÁBITO CON MAYOR CONSTANCIA", cx, 810f, tagPaint)
+                canvas.drawText((rewind.topHabitName ?: "Sin actividad registrada").take(24), cx, 945f, titlePaint)
+                canvas.drawText(
+                    if (rewind.topHabitName != null) "${rewind.topHabitCount} días cumplidos en ${rewind.year}"
+                    else "Marca hábitos para ver tu favorito",
+                    cx,
+                    1040f,
+                    bodyPaint,
+                )
                 if (rewind.miniGridIntensities.isNotEmpty()) {
-                    val cell = 38f
-                    val gap = 10f
+                    val cell = 44f
+                    val gap = 12f
                     val totalW = 13 * cell + 12 * gap
+                    val totalH = 4 * cell + 3 * gap
                     val startX = (width - totalW) / 2f
-                    val startY = 760f
+                    val startY = 1190f
+                    pillBgPaint.color = withAlpha(Color.WHITE, 0.07f)
+                    canvas.drawRoundRect(
+                        RectF(startX - 38f, startY - 38f, startX + totalW + 38f, startY + totalH + 38f),
+                        34f,
+                        34f,
+                        pillBgPaint,
+                    )
                     val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
                     rewind.miniGridIntensities.take(52).forEachIndexed { idx, intensity ->
                         val col = idx % 13
@@ -244,27 +339,65 @@ object SummaryImageExporter {
                         }
                         val left = startX + col * (cell + gap)
                         val top = startY + row * (cell + gap)
-                        canvas.drawRoundRect(RectF(left, top, left + cell, top + cell), 8f, 8f, cellPaint)
+                        canvas.drawRoundRect(RectF(left, top, left + cell, top + cell), 10f, 10f, cellPaint)
                     }
                 }
             }
             2 -> {
-                canvas.drawText("MEJOR RACHA ALCANZADA", cx, 420f, tagPaint)
-                canvas.drawText("${rewind.bestStreakDays}", cx, 630f, bigPaint)
-                canvas.drawText("días seguidos cumpliendo", cx, 740f, bodyPaint)
+                canvas.drawText("MEJOR RACHA ALCANZADA", cx, 810f, tagPaint)
+                canvas.drawText("${rewind.bestStreakDays}", cx, 1060f, bigPaint)
+                canvas.drawText(
+                    if (rewind.bestStreakDays == 1) "día seguido imparable" else "días seguidos imparable",
+                    cx,
+                    1150f,
+                    bodyPaint,
+                )
+                canvas.drawText("La constancia diaria construye resultados duraderos.", cx, 1250f, smallPaint)
                 if (rewind.bestWeekdayName != null) {
-                    canvas.drawText("Día más productivo: ${rewind.bestWeekdayName}", cx, 840f, tagPaint)
+                    pillBgPaint.color = withAlpha(accent, 0.18f)
+                    val pillRect = RectF(cx - 340f, 1340f, cx + 340f, 1432f)
+                    canvas.drawRoundRect(pillRect, 46f, 46f, pillBgPaint)
+                    canvas.drawText(
+                        "Día fuerte: ${rewind.bestWeekdayName} (${rewind.bestWeekdayCount})",
+                        cx,
+                        1400f,
+                        tagPaint,
+                    )
                 }
             }
             else -> {
-                canvas.drawText("MES MÁS ACTIVO", cx, 420f, tagPaint)
-                canvas.drawText(rewind.bestMonthName ?: "—", cx, 595f, titlePaint)
-                canvas.drawText("${rewind.bestMonthCount} hábitos completados", cx, 695f, bodyPaint)
-                canvas.drawText("${rewind.consistencyPercent}% constancia · ${rewind.bestWeekdayName ?: "—"}", cx, 795f, tagPaint)
+                canvas.drawText("MES MÁS ACTIVO", cx, 810f, tagPaint)
+                canvas.drawText(rewind.bestMonthName ?: "Sin datos aún", cx, 975f, titlePaint)
+                canvas.drawText(
+                    if (rewind.bestMonthName != null) "${rewind.bestMonthCount} hábitos completados"
+                    else "Cada paso cuenta en tu historial",
+                    cx,
+                    1075f,
+                    bodyPaint,
+                )
+                // Two KPI tiles matching in-app slide 3
+                val tileTop = 1230f
+                val tileH = 210f
+                pillBgPaint.color = withAlpha(Color.WHITE, 0.08f)
+                val leftTile = RectF(126f, tileTop, cx - 22f, tileTop + tileH)
+                val rightTile = RectF(cx + 22f, tileTop, width - 126f, tileTop + tileH)
+                canvas.drawRoundRect(leftTile, 38f, 38f, pillBgPaint)
+                canvas.drawRoundRect(rightTile, 38f, 38f, pillBgPaint)
+                val kpiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accent
+                    textSize = 68f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    textAlign = Paint.Align.CENTER
+                }
+                val kpiWhitePaint = Paint(kpiPaint).apply { color = Color.WHITE; textSize = 54f }
+                canvas.drawText("${rewind.consistencyPercent}%", leftTile.centerX(), tileTop + 106f, kpiPaint)
+                canvas.drawText("Constancia", leftTile.centerX(), tileTop + 162f, smallPaint)
+                canvas.drawText(rewind.bestWeekdayName ?: "—", rightTile.centerX(), tileTop + 104f, kpiWhitePaint)
+                canvas.drawText("Día fuerte", rightTile.centerX(), tileTop + 162f, smallPaint)
             }
         }
 
-        canvas.drawText("One at a time", cx, height - 130f, footerPaint)
+        canvas.drawText("One at a time · ${rewind.year}", cx, rect.bottom - 68f, footerPaint)
         return bmp
     }
 

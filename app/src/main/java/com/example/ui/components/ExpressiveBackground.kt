@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -42,12 +44,26 @@ fun ExpressiveBackground(
 ) {
     val style = LocalExpressiveStyle.current
     val bgColor = MaterialTheme.colorScheme.background
+    val primaryGlow = MaterialTheme.colorScheme.primary
+    val secondaryGlow = MaterialTheme.colorScheme.tertiary
     val intensity = style.patternIntensity.coerceIn(0.15f, 1.0f)
     // Smooth mapping from ultra-subtle (0.02f) to clearly visible (0.14f / 0.12f)
-    val baseAlpha = (if (style.isDark) 0.022f else 0.020f) + intensity * (if (style.isDark) 0.118f else 0.105f)
+    val baseAlpha = (if (style.isDark) 0.024f else 0.022f) + intensity * (if (style.isDark) 0.125f else 0.112f)
     val patternColor = MaterialTheme.colorScheme.onSurface.copy(alpha = baseAlpha)
-    val softPatternColor = MaterialTheme.colorScheme.onSurface.copy(alpha = baseAlpha * 0.62f)
+    val softPatternColor = MaterialTheme.colorScheme.onSurface.copy(alpha = baseAlpha * 0.65f)
     val strokeScale = 0.65f + intensity * 0.95f
+
+    // Resolve "Aleatorio al abrir" once per launch/selection from the 10 geometric patterns
+    val resolvedPattern = remember(style.backgroundPattern) {
+        if (style.backgroundPattern == BackgroundPattern.RANDOM) {
+            val pool = BackgroundPattern.entries.filter {
+                it != BackgroundPattern.NONE && it != BackgroundPattern.RANDOM
+            }
+            pool.random()
+        } else {
+            style.backgroundPattern
+        }
+    }
 
     // Fixed-seed deterministic layouts so scrolling/recomposition never flickers
     val noisePoints = remember {
@@ -92,11 +108,60 @@ fun ExpressiveBackground(
             .fillMaxSize()
             .background(bgColor),
     ) {
-        if (style.backgroundPattern != BackgroundPattern.NONE) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
+        // Real RenderEffect ambient frosted backdrop layer so glass transparency & blur are clearly perceptible
+        if (style.effectiveBlurEnabled && !style.pureBlack) {
+            val orbAlpha = if (style.isDark) 0.16f else 0.12f
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(48.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
+            ) {
+                drawCircle(
+                    color = primaryGlow.copy(alpha = orbAlpha),
+                    radius = size.minDimension * 0.42f,
+                    center = Offset(size.width * 0.18f, size.height * 0.22f),
+                )
+                drawCircle(
+                    color = secondaryGlow.copy(alpha = orbAlpha * 0.8f),
+                    radius = size.minDimension * 0.36f,
+                    center = Offset(size.width * 0.84f, size.height * 0.68f),
+                )
+                drawCircle(
+                    color = primaryGlow.copy(alpha = orbAlpha * 0.6f),
+                    radius = size.minDimension * 0.28f,
+                    center = Offset(size.width * 0.50f, size.height * 0.92f),
+                )
+            }
+        } else if (style.effectiveBlurEnabled && style.pureBlack && style.surfaceOpacity < 0.98f) {
+            // Subtle deep AMOLED ambient glow behind frosted cards
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .blur(54.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
+            ) {
+                drawCircle(
+                    color = primaryGlow.copy(alpha = 0.13f),
+                    radius = size.minDimension * 0.40f,
+                    center = Offset(size.width * 0.22f, size.height * 0.25f),
+                )
+                drawCircle(
+                    color = secondaryGlow.copy(alpha = 0.10f),
+                    radius = size.minDimension * 0.34f,
+                    center = Offset(size.width * 0.80f, size.height * 0.72f),
+                )
+            }
+        }
+
+        if (resolvedPattern != BackgroundPattern.NONE) {
+            val patternBlurModifier = if (style.effectiveBlurEnabled && style.surfaceOpacity < 0.65f) {
+                Modifier.blur(1.4.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+            } else {
+                Modifier
+            }
+            Canvas(modifier = Modifier.fillMaxSize().then(patternBlurModifier)) {
                 val spacing = 24.dp.toPx()
-                when (style.backgroundPattern) {
-                    BackgroundPattern.NONE -> Unit
+                when (resolvedPattern) {
+                    BackgroundPattern.NONE, BackgroundPattern.RANDOM -> Unit
 
                     BackgroundPattern.DOTS -> {
                         val dotRadius = (1.0f + intensity * 1.25f).dp.toPx()

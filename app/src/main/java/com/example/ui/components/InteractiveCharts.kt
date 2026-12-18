@@ -766,33 +766,35 @@ fun AccumulatedHeatmapCard(
 
                         Canvas(
                             modifier = Modifier
-                                .width(totalGridWidthDp)
-                                .height(dotsHeightDp + gridHeightDp)
+                                .width(totalGridWidthDp + 4.dp)
+                                .height(dotsHeightDp + gridHeightDp + 4.dp)
                                 .pointerInput(heatmapWeeks) {
                                     detectTapGestures { offset ->
-                                        val topOffset = dotsHeightDp.toPx()
+                                        val pad = 2.dp.toPx()
+                                        val topOffset = dotsHeightDp.toPx() + pad
                                         val colW = colStepDp.toPx()
                                         val rowH = colStepDp.toPx()
-                                        val colIdx = (offset.x / colW).toInt().coerceIn(0, weekCount - 1)
+                                        val colIdx = ((offset.x - pad) / colW).toInt().coerceIn(0, weekCount - 1)
                                         val rowIdx = ((offset.y - topOffset) / rowH).toInt().coerceIn(0, 6)
                                         HapticEngine.click(context, style.hapticsEnabled, view)
                                         selectedCell = heatmapWeeks[colIdx][rowIdx]
                                     }
                                 },
                         ) {
-                            val topOffset = dotsHeightDp.toPx()
+                            val pad = 2.dp.toPx()
+                            val topOffset = dotsHeightDp.toPx() + pad
                             val colW = colStepDp.toPx()
                             val cellPx = cellSizeDp.toPx()
 
                             heatmapWeeks.forEachIndexed { colIdx, week ->
-                                val xLeft = colIdx * colW
+                                val xLeft = pad + colIdx * colW
                                 val weeklyGoals = week.firstOrNull()?.weeklyGoalsMetInWeek ?: 0
 
                                 if (weeklyGoals > 0) {
                                     drawCircle(
                                         color = if (weeklyGoals >= 2) goldAccent else goldAccent.copy(alpha = 0.55f),
                                         radius = if (weeklyGoals >= 2) 3.dp.toPx() else 2.dp.toPx(),
-                                        center = Offset(xLeft + cellPx / 2f, 4.dp.toPx()),
+                                        center = Offset(xLeft + cellPx / 2f, 4.dp.toPx() + pad),
                                     )
                                 }
 

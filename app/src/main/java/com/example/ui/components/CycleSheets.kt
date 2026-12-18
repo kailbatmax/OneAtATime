@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -1138,17 +1139,36 @@ fun CreateEditCycleSheet(
         val timePickerState = rememberTimePickerState(
             initialHour = reminderHour,
             initialMinute = reminderMinute,
-            is24Hour = true,
+            is24Hour = false,
         )
+        var useDialMode by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { showTimePickerDialog = false },
-            title = { Text("Elegir hora del recordatorio") },
+            title = { Text("Hora del recordatorio") },
             text = {
-                Box(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TimePicker(state = timePickerState)
+                    if (useDialMode) {
+                        TimePicker(state = timePickerState)
+                    } else {
+                        TimeInput(
+                            state = timePickerState,
+                            modifier = Modifier.testTag("cycle_time_digital_input"),
+                        )
+                    }
+                    TextButton(
+                        onClick = { useDialMode = !useDialMode },
+                        modifier = Modifier.testTag("cycle_time_mode_toggle"),
+                    ) {
+                        Text(
+                            text = if (useDialMode) "Usar reloj digital (AM/PM)" else "Usar reloj circular",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             },
             confirmButton = {

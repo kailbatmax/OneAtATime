@@ -91,6 +91,7 @@ import kotlin.math.min
 @Composable
 fun DemoModeBanner(
     onExitDemoMode: () -> Unit,
+    onTestDemoNotification: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -127,10 +128,20 @@ fun DemoModeBanner(
                     modifier = Modifier.weight(1f),
                 )
             }
-            Box(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterEnd,
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (onTestDemoNotification != null) {
+                    TextButton(
+                        onClick = onTestDemoNotification,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("banner_test_notification_btn"),
+                    ) {
+                        Text("Probar aviso", maxLines = 1, softWrap = false)
+                    }
+                }
                 TextButton(
                     onClick = onExitDemoMode,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
@@ -416,13 +427,15 @@ fun WeeklyCompactSegments(
         ) {
             repeat(weeklyGoal.coerceIn(1, 7)) { idx ->
                 val filled = idx < completedCount
+                val segColor by animateColorAsState(
+                    targetValue = if (filled) activeColor else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    label = "weekly_seg_$idx",
+                )
                 Box(
                     modifier = Modifier
-                        .size(width = 11.dp, height = 6.dp)
+                        .size(width = 12.dp, height = 6.dp)
                         .clip(RoundedCornerShape(3.dp))
-                        .background(
-                            if (filled) activeColor else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
+                        .background(segColor),
                 )
             }
         }
@@ -459,159 +472,262 @@ fun HabitCardHeader(
         }
     }
 
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            HabitBadge(entity = item.entity, accent = accent)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                HabitBadge(entity = item.entity, accent = accent)
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = item.entity.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.entity.subtitle.isNotBlank()) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = item.entity.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = item.entity.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    WeeklyCompactSegments(
-                        completedCount = item.currentWeekCount,
-                        weeklyGoal = item.entity.weeklyGoalDays,
-                        accent = accent,
-                        isDark = style.isDark,
-                    )
-                    if (item.currentStreakDays > 0) {
+                    if (item.entity.subtitle.isNotBlank()) {
+                        Text(
+                            text = item.entity.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!item.entity.isCounterMode) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.LocalFireDepartment,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(13.dp),
+                            WeeklyCompactSegments(
+                                completedCount = item.currentWeekCount,
+                                weeklyGoal = item.entity.weeklyGoalDays,
+                                accent = accent,
+                                isDark = style.isDark,
                             )
+                            if (item.currentStreakDays > 0) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = "${item.currentStreakDays}d",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            if (item.entity.isCounterMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(enabled = item.todayCount > 0) {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onAdjustTodayCounter(-1)
+                            }
+                            .testTag("today_dec_${item.entity.id}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Remove,
+                                contentDescription = "Restar",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (item.todayCount > 0) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                                },
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "${item.todayCount}/${item.entity.dailyGoalCount}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (item.todayCompleted) accent else accent.copy(alpha = 0.16f),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = {
+                                    HapticEngine.heavyClick(context, style.hapticsEnabled, view)
+                                    onAdjustTodayCounter(1)
+                                },
+                                onLongClick = {
+                                    if (item.todayCount > 0) {
+                                        HapticEngine.doublePulse(context, style.hapticsEnabled, view)
+                                        inlineFeedback = "-1"
+                                        onFeedbackMessage?.invoke("Se restó 1 en ${item.entity.name}")
+                                        if (onUndoToday != null) onUndoToday() else onAdjustTodayCounter(-1)
+                                    } else {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                    }
+                                },
+                            )
+                            .testTag("today_inc_${item.entity.id}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = "Sumar (mantener para restar 1)",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (item.todayCompleted) Color.White else accent,
+                            )
+                        }
+                    }
+                }
+            } else {
+                val todayScale by animateFloatAsState(
+                    targetValue = if (item.todayCompleted) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "today_quick_btn",
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    inlineFeedback?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.testTag("habit_undo_badge_${item.entity.id}"),
+                        ) {
                             Text(
-                                text = "${item.currentStreakDays}d",
+                                text = msg,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
                                 softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = if (!item.todayCompleted) BorderStroke(1.5.dp, accent.copy(alpha = 0.6f)) else null,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .scale(todayScale)
+                            .clip(CircleShape)
+                            .combinedClickable(
+                                onClick = {
+                                    HapticEngine.heavyClick(context, style.hapticsEnabled, view)
+                                    if (!item.todayCompleted) {
+                                        onToggleToday()
+                                    }
+                                },
+                                onLongClick = {
+                                    if (item.todayCompleted) {
+                                        HapticEngine.doublePulse(context, style.hapticsEnabled, view)
+                                        inlineFeedback = "Deshecho"
+                                        onFeedbackMessage?.invoke("Deshecho hoy en ${item.entity.name}")
+                                        if (onUndoToday != null) onUndoToday() else onToggleToday()
+                                    } else {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        inlineFeedback = "Sin marca"
+                                    }
+                                },
+                            )
+                            .testTag("today_check_${item.entity.id}"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            AnimatedContent(targetState = item.todayCompleted, label = "check_icon") { done ->
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = "Completar hoy (mantener para deshacer)",
+                                    tint = if (done) Color.White else accent.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        Spacer(Modifier.width(8.dp))
-
+        // For counter habits, show weekly goal segments full-width underneath so nothing clips next to -/+
         if (item.entity.isCounterMode) {
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .clickable(enabled = item.todayCount > 0) {
-                            HapticEngine.click(context, style.hapticsEnabled, view)
-                            onAdjustTodayCounter(-1)
-                        }
-                        .testTag("today_dec_${item.entity.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Restar",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (item.todayCount > 0) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                            },
-                        )
-                    }
-                }
-
-                Text(
-                    text = "${item.todayCount}/${item.entity.dailyGoalCount}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                WeeklyCompactSegments(
+                    completedCount = item.currentWeekCount,
+                    weeklyGoal = item.entity.weeklyGoalDays,
+                    accent = accent,
+                    isDark = style.isDark,
                 )
-
-                Surface(
-                    shape = CircleShape,
-                    color = if (item.todayCompleted) accent else accent.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = {
-                                HapticEngine.heavyClick(context, style.hapticsEnabled, view)
-                                onAdjustTodayCounter(1)
-                            },
-                            onLongClick = {
-                                if (item.todayCount > 0) {
-                                    HapticEngine.doublePulse(context, style.hapticsEnabled, view)
-                                    inlineFeedback = "-1"
-                                    onFeedbackMessage?.invoke("Se restó 1 en ${item.entity.name}")
-                                    if (onUndoToday != null) onUndoToday() else onAdjustTodayCounter(-1)
-                                } else {
-                                    HapticEngine.click(context, style.hapticsEnabled, view)
-                                }
-                            },
-                        )
-                        .testTag("today_inc_${item.entity.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+                if (item.currentStreakDays > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Sumar (mantener para restar 1)",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (item.todayCompleted) Color.White else accent,
+                            imageVector = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Text(
+                            text = "${item.currentStreakDays}d",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
-            }
-        } else {
-            val todayScale by animateFloatAsState(
-                targetValue = if (item.todayCompleted) 1.06f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-                label = "today_quick_btn",
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
                 inlineFeedback?.let { msg ->
+                    Spacer(Modifier.weight(1f))
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -624,48 +740,8 @@ fun HabitCardHeader(
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = if (!item.todayCompleted) BorderStroke(1.5.dp, accent.copy(alpha = 0.6f)) else null,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .scale(todayScale)
-                        .clip(CircleShape)
-                        .combinedClickable(
-                            onClick = {
-                                HapticEngine.heavyClick(context, style.hapticsEnabled, view)
-                                if (!item.todayCompleted) {
-                                    onToggleToday()
-                                }
-                            },
-                            onLongClick = {
-                                if (item.todayCompleted) {
-                                    HapticEngine.doublePulse(context, style.hapticsEnabled, view)
-                                    inlineFeedback = "Deshecho"
-                                    onFeedbackMessage?.invoke("Deshecho hoy en ${item.entity.name}")
-                                    if (onUndoToday != null) onUndoToday() else onToggleToday()
-                                } else {
-                                    HapticEngine.click(context, style.hapticsEnabled, view)
-                                    inlineFeedback = "Sin marca"
-                                }
-                            },
-                        )
-                        .testTag("today_check_${item.entity.id}"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        AnimatedContent(targetState = item.todayCompleted, label = "check_icon") { done ->
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = "Completar hoy (mantener para deshacer)",
-                                tint = if (done) Color.White else accent.copy(alpha = 0.7f),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -744,34 +820,42 @@ fun HabitHeatmapCard(
                     onFeedbackMessage = onFeedbackMessage,
                 )
 
-                // Edge-to-edge adaptive heatmap grid filling 100% of card width
+                // Edge-to-edge adaptive heatmap grid with unclipped rounded corners on every cell
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(84.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .height(86.dp)
                         .clickable { onOpenDaySheet(todayEpochDay) }
                         .testTag("habit_heatmap_${item.entity.id}"),
                 ) {
                     val gapDp = 3.dp
+                    val insetDp = 1.dp
                     val heightDp = maxHeight
-                    val cellHeightDp = ((heightDp - gapDp * 6) / 7f).coerceAtLeast(8.dp)
-                    val weeksToShow = (((maxWidth + gapDp) / (cellHeightDp + gapDp)).toInt())
+                    val usableHeightDp = (heightDp - insetDp * 2).coerceAtLeast(16.dp)
+                    val cellHeightDp = ((usableHeightDp - gapDp * 6) / 7f).coerceAtLeast(8.dp)
+                    val weeksToShow = (((maxWidth - insetDp * 2 + gapDp) / (cellHeightDp + gapDp)).toInt())
                         .coerceIn(10, 32)
                     val startWeek = currentWeekStart - ((weeksToShow - 1) * 7L)
 
-                    Canvas(modifier = Modifier.fillMaxWidth().height(heightDp)) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(heightDp),
+                    ) {
+                        val inset = insetDp.toPx()
                         val gap = gapDp.toPx()
-                        val cellW = ((size.width - gap * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
-                        val cellH = ((size.height - gap * 6) / 7f).coerceAtLeast(4f)
+                        val drawW = (size.width - inset * 2f).coerceAtLeast(10f)
+                        val drawH = (size.height - inset * 2f).coerceAtLeast(10f)
+                        val cellW = ((drawW - gap * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
+                        val cellH = ((drawH - gap * 6) / 7f).coerceAtLeast(4f)
                         val totalGridH = cellH * 7f + gap * 6f
-                        val startY = ((size.height - totalGridH) / 2f).coerceAtLeast(0f)
+                        val startY = inset + ((drawH - totalGridH) / 2f).coerceAtLeast(0f)
 
                         for (w in 0 until weeksToShow) {
                             val weekStart = startWeek + (w * 7L)
                             for (d in 0 until 7) {
                                 val epochDay = weekStart + d
-                                val x = w * (cellW + gap)
+                                val x = inset + w * (cellW + gap)
                                 val y = startY + d * (cellH + gap)
                                 val ratio = item.ratioOn(epochDay)
                                 val fill = when {

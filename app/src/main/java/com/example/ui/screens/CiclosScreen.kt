@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.HourglassBottom
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -51,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +63,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -107,6 +110,8 @@ fun CiclosScreen(
     onExitDemoMode: () -> Unit,
     onMoveCycleUp: (Long) -> Unit = {},
     onMoveCycleDown: (Long) -> Unit = {},
+    onOpenArchivedClick: () -> Unit = {},
+    onTestDemoNotification: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -118,9 +123,11 @@ fun CiclosScreen(
     if (cycles.isEmpty() && !uiState.isLoading) {
         EmptyCiclosView(
             showHint = !uiState.appearance.hasSeenCiclosHint,
+            archivedCount = uiState.archivedCycles.size,
             onDismissHint = onDismissHint,
             onCreateCycleClick = onCreateCycleClick,
             onEnterDemoMode = onEnterDemoMode,
+            onOpenArchivedClick = onOpenArchivedClick,
             modifier = modifier,
         )
         return
@@ -148,7 +155,10 @@ fun CiclosScreen(
         ) {
         if (uiState.isDemoMode) {
             item {
-                DemoModeBanner(onExitDemoMode = onExitDemoMode)
+                DemoModeBanner(
+                    onExitDemoMode = onExitDemoMode,
+                    onTestDemoNotification = onTestDemoNotification,
+                )
             }
         }
 
@@ -160,7 +170,7 @@ fun CiclosScreen(
                     exit = shrinkVertically() + fadeOut(),
                 ) {
                     ContextualHintBanner(
-                        text = "Controla tareas periódicas y reinícialas en un toque; mantén presionado para editar.",
+                        text = "Toca el círculo para reiniciar el ciclo, mantenlo pulsado para deshacer o toca la tarjeta para editar.",
                         onDismiss = onDismissHint,
                         dismissTestTag = "dismiss_ciclos_hint",
                     )
@@ -348,6 +358,36 @@ fun CiclosScreen(
         }
 
         item {
+            val archivedCyclesCount = uiState.archivedCycles.size
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                TextButton(
+                    onClick = {
+                        HapticEngine.click(context, style.hapticsEnabled, view)
+                        onOpenArchivedClick()
+                    },
+                    modifier = Modifier.testTag("ciclos_archived_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Inventory2,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (archivedCyclesCount > 0) "Ver archivados ($archivedCyclesCount)" else "Ver archivados",
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+
+        item {
             Spacer(Modifier.height(140.dp))
         }
         }
@@ -420,8 +460,9 @@ private fun CycleTaskCard(
                     .then(if (border != null) Modifier.border(border, RoundedCornerShape(24.dp)) else Modifier)
                     .combinedClickable(
                         onClick = {
-                            HapticEngine.heavyClick(context, style.hapticsEnabled, view)
-                            onCompleteClick()
+                            // Tap on card opens edit/details to prevent accidental cycle resets
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            onEditClick()
                         },
                         onLongClick = {
                             HapticEngine.click(context, style.hapticsEnabled, view)
@@ -572,7 +613,19 @@ private fun CycleTaskCard(
                     }
                 }
 
-                // 1-tap complete & reset from today; long-press to undo previous completion
+                // 1-tap complete & reset from today; long-press to undo previous completion (exclusively on button)
+                var checkPulse by remember { mutableStateOf(false) }
+                LaunchedEffect(checkPulse) {
+                    if (checkPulse) {
+                        delay(180L)
+                        checkPulse = false
+                    }
+                }
+                val checkScale by animateFloatAsState(
+                    targetValue = if (checkPulse) 1.16f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                    label = "cycle_check_scale",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -583,15 +636,18 @@ private fun CycleTaskCard(
                         border = BorderStroke(1.5.dp, ringColor),
                         modifier = Modifier
                             .size(48.dp)
+                            .scale(checkScale)
                             .clip(CircleShape)
                             .combinedClickable(
                                 onClick = {
+                                    checkPulse = true
                                     HapticEngine.heavyClick(context, style.hapticsEnabled, view)
                                     onCompleteClick()
                                 },
                                 onLongClick = {
                                     val undone = onUndoClick()
                                     if (undone) {
+                                        checkPulse = true
                                         HapticEngine.doublePulse(context, style.hapticsEnabled, view)
                                         inlineFeedback = "Deshecho"
                                     } else {
@@ -649,9 +705,11 @@ private fun CycleTaskCard(
 @Composable
 private fun EmptyCiclosView(
     showHint: Boolean,
+    archivedCount: Int,
     onDismissHint: () -> Unit,
     onCreateCycleClick: () -> Unit,
     onEnterDemoMode: () -> Unit,
+    onOpenArchivedClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
@@ -756,6 +814,17 @@ private fun EmptyCiclosView(
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Explorar datos de prueba", maxLines = 1, softWrap = false)
+                        }
+
+                        if (archivedCount > 0) {
+                            TextButton(
+                                onClick = onOpenArchivedClick,
+                                modifier = Modifier.testTag("ciclos_archived_button"),
+                            ) {
+                                Icon(Icons.Rounded.Inventory2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Ver archivados ($archivedCount)", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }

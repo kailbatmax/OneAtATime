@@ -1,14 +1,27 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,6 +108,7 @@ import com.example.notifications.CycleAlarmScheduler
 import com.example.notifications.WeeklySummaryScheduler
 import com.example.ui.MainUiState
 import com.example.ui.MainViewModel
+import com.example.ui.components.ArchivedItemsDialog
 import com.example.ui.components.CreateEditActivitySheet
 import com.example.ui.components.CreateEditCycleSheet
 import com.example.ui.components.DayQuickToggleSheet
@@ -313,6 +328,44 @@ private fun OneAtATimeApp(
     var editingCycle by remember { mutableStateOf<CycleTaskEntity?>(null) }
     var selectedDayForSheet by remember { mutableStateOf<Long?>(null) }
     var openTodayNoteRequestId by remember { mutableIntStateOf(0) }
+    var showArchivedDialog by remember { mutableStateOf(false) }
+
+    val demoNotificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            val sent = CycleAlarmScheduler.showDemoCycleNotification(context)
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    if (sent) "Notificación de prueba enviada" else "No se pudo enviar el aviso",
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        } else {
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    "Activa notificaciones para probar el aviso",
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        }
+    }
+
+    val triggerDemoNotification: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            demoNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            val sent = CycleAlarmScheduler.showDemoCycleNotification(context)
+            scope.launch {
+                snackbarHostState.showSnackbar(
+                    if (sent) "Notificación de prueba enviada" else "Revisa los permisos de notificación",
+                    duration = SnackbarDuration.Short,
+                )
+            }
+        }
+    }
 
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isExpandedLayout = widthSizeClass == WindowWidthSizeClass.Expanded
@@ -487,6 +540,19 @@ private fun OneAtATimeApp(
                     NavHost(
                         navController = navController,
                         startDestination = if (openCiclosInitial) RouteCiclos else RouteHoy,
+                        enterTransition = {
+                            fadeIn(animationSpec = tween(180)) +
+                                scaleIn(initialScale = 0.985f, animationSpec = tween(180))
+                        },
+                        exitTransition = {
+                            fadeOut(animationSpec = tween(130))
+                        },
+                        popEnterTransition = {
+                            fadeIn(animationSpec = tween(180))
+                        },
+                        popExitTransition = {
+                            fadeOut(animationSpec = tween(130))
+                        },
                         modifier = if (isExpandedLayout) {
                             Modifier.widthIn(max = 1100.dp)
                         } else {
@@ -554,6 +620,8 @@ private fun OneAtATimeApp(
                                 onMoveCalendarUp = { id -> viewModel.moveCalendar(id, -1) },
                                 onMoveCalendarDown = { id -> viewModel.moveCalendar(id, +1) },
                                 openTodayNoteRequestId = openTodayNoteRequestId,
+                                onOpenArchivedClick = { showArchivedDialog = true },
+                                onTestDemoNotification = triggerDemoNotification,
                             )
                         }
                         composable<RouteCiclos> {
@@ -615,6 +683,8 @@ private fun OneAtATimeApp(
                                 onExitDemoMode = viewModel::exitDemoMode,
                                 onMoveCycleUp = { id -> viewModel.moveCycle(id, -1) },
                                 onMoveCycleDown = { id -> viewModel.moveCycle(id, +1) },
+                                onOpenArchivedClick = { showArchivedDialog = true },
+                                onTestDemoNotification = triggerDemoNotification,
                             )
                         }
                         composable<RouteProgreso> {
@@ -629,6 +699,7 @@ private fun OneAtATimeApp(
                                 onOpenDaySheet = { day -> selectedDayForSheet = day },
                                 onDismissHint = { viewModel.setHasSeenProgresoHint(true) },
                                 onExitDemoMode = viewModel::exitDemoMode,
+                                onTestDemoNotification = triggerDemoNotification,
                             )
                         }
                         composable<RouteAjustes> {
@@ -678,6 +749,7 @@ private fun OneAtATimeApp(
                                         snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
                                     }
                                 },
+                                onTestDemoNotification = triggerDemoNotification,
                             )
                         }
                     }
@@ -851,6 +923,18 @@ private fun OneAtATimeApp(
             },
         )
     }
+
+    if (showArchivedDialog) {
+        ArchivedItemsDialog(
+            archivedCalendars = uiState.archivedCalendars,
+            archivedCycles = uiState.archivedCycles,
+            onRestoreCalendar = { cal -> viewModel.setCalendarArchived(cal, false) },
+            onDeleteCalendar = { cal -> viewModel.deleteCalendar(cal.id) },
+            onRestoreCycle = { cycle -> viewModel.setCycleArchived(cycle, false) },
+            onDeleteCycle = { cycle -> viewModel.deleteCycle(cycle.id) },
+            onDismiss = { showArchivedDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -908,6 +992,12 @@ private fun FloatingPillBottomNav(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     }
 
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.1f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                        label = "nav_icon_scale",
+                    )
+
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -927,7 +1017,7 @@ private fun FloatingPillBottomNav(
                                 imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = dest.label,
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp),
+                                modifier = Modifier.size(21.dp).scale(iconScale),
                             )
                             Text(
                                 text = dest.label,

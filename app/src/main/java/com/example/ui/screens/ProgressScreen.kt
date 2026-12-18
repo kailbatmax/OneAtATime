@@ -24,9 +24,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
@@ -34,12 +36,17 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +76,7 @@ import com.example.ui.theme.HabitPalette
 import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
+import com.example.util.DateHelper
 import com.example.util.HapticEngine
 import com.example.util.SummaryImageExporter
 
@@ -84,12 +92,16 @@ fun ProgressScreen(
     onOpenDaySheet: (Long) -> Unit,
     onDismissHint: () -> Unit,
     onExitDemoMode: () -> Unit,
+    onTestDemoNotification: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
     val view = LocalView.current
     var showRewindDialog by remember { mutableStateOf(false) }
+    var showYearMenu by remember { mutableStateOf(false) }
+    val currentMonth = remember { DateHelper.currentYearMonth().month }
+    val isRewindSeason = currentMonth == 11 || currentMonth == 12
     val primaryArgb = MaterialTheme.colorScheme.primary.toArgb()
     val selectedCalendar = uiState.calendars.firstOrNull { it.entity.id == uiState.selectedFilterCalendarId }
     val heatmapAccent = selectedCalendar?.let {
@@ -113,7 +125,10 @@ fun ProgressScreen(
     ) {
         if (uiState.isDemoMode) {
             item {
-                DemoModeBanner(onExitDemoMode = onExitDemoMode)
+                DemoModeBanner(
+                    onExitDemoMode = onExitDemoMode,
+                    onTestDemoNotification = onTestDemoNotification,
+                )
             }
         }
 
@@ -162,27 +177,70 @@ fun ProgressScreen(
                                 contentDescription = "Año anterior",
                             )
                         }
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f, fill = false),
-                        ) {
-                            items(uiState.availableYears) { year ->
-                                FilterChip(
-                                    selected = uiState.selectedProgressYear == year,
-                                    onClick = {
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
                                         HapticEngine.click(context, style.hapticsEnabled, view)
-                                        onSelectProgressYear(year)
-                                    },
-                                    label = {
-                                        Text(
-                                            text = "$year",
-                                            fontWeight = if (uiState.selectedProgressYear == year) FontWeight.Bold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("year_chip_$year"),
-                                )
+                                        showYearMenu = true
+                                    }
+                                    .testTag("year_dropdown_button"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                                ) {
+                                    Text(
+                                        text = "${uiState.selectedProgressYear}",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.ArrowDropDown,
+                                        contentDescription = "Elegir año",
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = showYearMenu,
+                                onDismissRequest = { showYearMenu = false },
+                            ) {
+                                val menuYears = remember(uiState.availableYears, uiState.selectedProgressYear) {
+                                    val base = (uiState.availableYears + uiState.selectedProgressYear).toMutableSet()
+                                    val nowYear = DateHelper.currentYearMonth().year
+                                    (nowYear - 4..nowYear + 1).forEach { base.add(it) }
+                                    base.sortedDescending()
+                                }
+                                menuYears.forEach { year ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                text = "$year",
+                                                fontWeight = if (year == uiState.selectedProgressYear) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (year == uiState.selectedProgressYear) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                            )
+                                        },
+                                        onClick = {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            onSelectProgressYear(year)
+                                            showYearMenu = false
+                                        },
+                                        modifier = Modifier.testTag("year_chip_$year"),
+                                    )
+                                }
                             }
                         }
                         IconButton(
@@ -200,32 +258,110 @@ fun ProgressScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        HapticEngine.click(context, style.hapticsEnabled, view)
-                        showRewindDialog = true
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("open_rewind_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = "Ver mi Rewind ${uiState.selectedProgressYear}",
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
+                // Seasonal Rewind: prominent eye-catching banner in Nov-Dec; discreet button Jan-Oct
+                if (isRewindSeason) {
+                    val rewindAccent = MaterialTheme.colorScheme.primary
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        rewindAccent.copy(alpha = if (style.isDark) 0.34f else 0.22f),
+                                        MaterialTheme.colorScheme.tertiary.copy(alpha = if (style.isDark) 0.30f else 0.18f),
+                                    ),
+                                ),
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = rewindAccent.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(20.dp),
+                            )
+                            .clickable {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                showRewindDialog = true
+                            }
+                            .testTag("open_rewind_button"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(rewindAccent.copy(alpha = 0.24f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = rewindAccent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Column {
+                                    Text(
+                                        text = "Tu Rewind ${uiState.selectedProgressYear} está listo",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "Revive tus mejores rachas y compártelas en Stories",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = rewindAccent,
+                            )
+                        }
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                        OutlinedButton(
+                            onClick = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                showRewindDialog = true
+                            },
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("open_rewind_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Rewind ${uiState.selectedProgressYear}",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
                 }
 
                 if (uiState.calendars.isNotEmpty()) {
