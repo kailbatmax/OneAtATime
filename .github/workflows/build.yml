@@ -22,7 +22,8 @@ jobs:
         run: touch .env.example
 
       - name: Generar debug.keystore para firmar el APK
-        run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+        run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -startdate "2026/01/01 00:00:00" -dname "CN=Android Debug,O=Android,C=US"
+
 
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
