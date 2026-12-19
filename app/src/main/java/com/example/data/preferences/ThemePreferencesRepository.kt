@@ -20,6 +20,12 @@ enum class ThemeMode {
     DARK,
 }
 
+enum class AppLanguage(val code: String) {
+    SYSTEM(""),
+    ES("es"),
+    EN("en"),
+}
+
 enum class ColorStyle {
     MATERIAL_YOU,
     MONOCHROME,
@@ -79,9 +85,14 @@ data class AppearancePreferences(
     val cardSkin: CardSkin = CardSkin.CLASSIC,
     val surfaceOpacity: Float = 1.0f,
     val hasSeenOnboarding: Boolean = false,
+    val hasSeenGuidedTour: Boolean = false,
     val hasSeenCiclosHint: Boolean = false,
     val hasSeenProgresoHint: Boolean = false,
     val appLauncherIcon: AppLauncherIcon = AppLauncherIcon.CLASSIC,
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    val widgetBgOpacity: Float = 0.96f,
+    val widgetShowOutlines: Boolean = true,
+    val widgetAccentOverride: Int = -1,
 )
 
 class ThemePreferencesRepository(private val context: Context) {
@@ -104,9 +115,14 @@ class ThemePreferencesRepository(private val context: Context) {
         val CARD_SKIN = stringPreferencesKey("card_skin")
         val SURFACE_OPACITY = floatPreferencesKey("surface_opacity")
         val HAS_SEEN_ONBOARDING = booleanPreferencesKey("has_seen_onboarding")
+        val HAS_SEEN_GUIDED_TOUR = booleanPreferencesKey("has_seen_guided_tour")
         val HAS_SEEN_CICLOS_HINT = booleanPreferencesKey("has_seen_ciclos_hint")
         val HAS_SEEN_PROGRESO_HINT = booleanPreferencesKey("has_seen_progreso_hint")
         val APP_LAUNCHER_ICON = stringPreferencesKey("app_launcher_icon")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
+        val WIDGET_BG_OPACITY = floatPreferencesKey("widget_bg_opacity")
+        val WIDGET_SHOW_OUTLINES = booleanPreferencesKey("widget_show_outlines")
+        val WIDGET_ACCENT_OVERRIDE = intPreferencesKey("widget_accent_override")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = context.dataStore.data.map { prefs ->
@@ -128,6 +144,9 @@ class ThemePreferencesRepository(private val context: Context) {
         val launcherIcon = runCatching {
             AppLauncherIcon.valueOf(prefs[Keys.APP_LAUNCHER_ICON] ?: AppLauncherIcon.CLASSIC.name)
         }.getOrDefault(AppLauncherIcon.CLASSIC)
+        val language = runCatching {
+            AppLanguage.valueOf(prefs[Keys.APP_LANGUAGE] ?: AppLanguage.SYSTEM.name)
+        }.getOrDefault(AppLanguage.SYSTEM)
 
         AppearancePreferences(
             themeMode = mode,
@@ -148,9 +167,14 @@ class ThemePreferencesRepository(private val context: Context) {
             cardSkin = skin,
             surfaceOpacity = (prefs[Keys.SURFACE_OPACITY] ?: 1.0f).coerceIn(0.15f, 1.0f),
             hasSeenOnboarding = prefs[Keys.HAS_SEEN_ONBOARDING] ?: false,
+            hasSeenGuidedTour = prefs[Keys.HAS_SEEN_GUIDED_TOUR] ?: false,
             hasSeenCiclosHint = prefs[Keys.HAS_SEEN_CICLOS_HINT] ?: false,
             hasSeenProgresoHint = prefs[Keys.HAS_SEEN_PROGRESO_HINT] ?: false,
             appLauncherIcon = launcherIcon,
+            appLanguage = language,
+            widgetBgOpacity = (prefs[Keys.WIDGET_BG_OPACITY] ?: 0.96f).coerceIn(0.25f, 1.0f),
+            widgetShowOutlines = prefs[Keys.WIDGET_SHOW_OUTLINES] ?: true,
+            widgetAccentOverride = prefs[Keys.WIDGET_ACCENT_OVERRIDE] ?: -1,
         )
     }
 
@@ -229,6 +253,10 @@ class ThemePreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.HAS_SEEN_ONBOARDING] = seen }
     }
 
+    suspend fun setHasSeenGuidedTour(seen: Boolean) {
+        context.dataStore.edit { it[Keys.HAS_SEEN_GUIDED_TOUR] = seen }
+    }
+
     suspend fun setHasSeenCiclosHint(seen: Boolean) {
         context.dataStore.edit { it[Keys.HAS_SEEN_CICLOS_HINT] = seen }
     }
@@ -239,5 +267,21 @@ class ThemePreferencesRepository(private val context: Context) {
 
     suspend fun setAppLauncherIcon(icon: AppLauncherIcon) {
         context.dataStore.edit { it[Keys.APP_LAUNCHER_ICON] = icon.name }
+    }
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        context.dataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
+    }
+
+    suspend fun setWidgetBgOpacity(opacity: Float) {
+        context.dataStore.edit { it[Keys.WIDGET_BG_OPACITY] = opacity.coerceIn(0.25f, 1.0f) }
+    }
+
+    suspend fun setWidgetShowOutlines(show: Boolean) {
+        context.dataStore.edit { it[Keys.WIDGET_SHOW_OUTLINES] = show }
+    }
+
+    suspend fun setWidgetAccentOverride(accentIndex: Int) {
+        context.dataStore.edit { it[Keys.WIDGET_ACCENT_OVERRIDE] = accentIndex }
     }
 }

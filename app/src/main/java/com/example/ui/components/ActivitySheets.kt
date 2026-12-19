@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +56,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -77,7 +80,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import com.example.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,8 +120,6 @@ fun CreateEditActivitySheet(
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
     val view = LocalView.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     var name by remember(editingCalendar) { mutableStateOf(editingCalendar?.name ?: "") }
     var subtitle by remember(editingCalendar) { mutableStateOf(editingCalendar?.subtitle ?: "") }
     var nameError by remember { mutableStateOf(false) }
@@ -137,14 +140,63 @@ fun CreateEditActivitySheet(
     }
     var showInWidget by remember(editingCalendar) { mutableStateOf(editingCalendar?.showInWidget ?: true) }
     var moreOptionsExpanded by remember(editingCalendar) { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val initName = editingCalendar?.name ?: ""
+    val initSubtitle = editingCalendar?.subtitle ?: ""
+    val initIconKey = editingCalendar?.iconKey ?: "fitness"
+    val initUseEmoji = editingCalendar == null || !editingCalendar.emoji.isNullOrBlank()
+    val initEmoji = editingCalendar?.emoji ?: "🏋️"
+    val initColor = editingCalendar?.colorIndex ?: 0
+    val initWeeklyGoal = editingCalendar?.weeklyGoalDays ?: 4
+    val initMode = if (editingCalendar?.isCounterMode == true) HabitMode.COUNTER else HabitMode.SIMPLE
+    val initDailyGoal = (editingCalendar?.dailyGoalCount ?: 8).coerceAtLeast(2).toString()
+    val initShowWidget = editingCalendar?.showInWidget ?: true
+
+    val hasUnsavedChanges = name != initName ||
+        subtitle != initSubtitle ||
+        selectedIconKey != initIconKey ||
+        useEmoji != initUseEmoji ||
+        selectedEmoji != initEmoji ||
+        selectedColorIndex != initColor ||
+        weeklyGoalDays != initWeeklyGoal ||
+        habitMode != initMode ||
+        dailyGoalText != initDailyGoal ||
+        showInWidget != initShowWidget
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) {
+            showDiscardDialog = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden && hasUnsavedChanges) {
+                showDiscardDialog = true
+                false
+            } else {
+                true
+            }
+        },
+    )
+
+    BackHandler(enabled = hasUnsavedChanges) {
+        showDiscardDialog = true
+    }
 
     val scrollState = rememberScrollState()
     val accent = HabitPalette.swatchFor(selectedColorIndex).color(style.isDark)
     val parsedDailyPreview = (dailyGoalText.toIntOrNull() ?: 8).coerceIn(2, 999)
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
     ) {
         Column(
@@ -595,7 +647,7 @@ fun CreateEditActivitySheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = if (selected) BorderStroke(2.dp, accent) else null,
+                                    border = if (selected) BorderStroke(1.dp, accent) else null,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(14.dp))
@@ -623,7 +675,7 @@ fun CreateEditActivitySheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = if (selected) BorderStroke(2.dp, accent) else null,
+                                    border = if (selected) BorderStroke(1.dp, accent) else null,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(14.dp))
@@ -853,7 +905,7 @@ fun CreateEditActivitySheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("cancel_activity_button"),
@@ -888,6 +940,40 @@ fun CreateEditActivitySheet(
             }
         }
     }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.testTag("discard_changes_dialog"),
+            title = { Text(stringResource(R.string.discard_changes_title)) },
+            text = { Text(stringResource(R.string.discard_changes_body)) },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDialog = false },
+                    modifier = Modifier.testTag("discard_keep_editing_btn"),
+                ) {
+                    Text(stringResource(R.string.keep_editing))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardDialog = false
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("discard_confirm_btn"),
+                ) {
+                    Text(stringResource(R.string.discard))
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -913,6 +999,8 @@ fun DayQuickToggleSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -984,7 +1072,7 @@ fun DayQuickToggleSheet(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = bgColor,
-                    border = if (completed) BorderStroke(1.5.dp, swatchColor) else style.cardBorder(),
+                    border = if (completed) BorderStroke(1.dp, swatchColor) else style.cardBorder(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))

@@ -2,6 +2,7 @@ package com.example.util
 
 import java.util.Calendar
 import java.util.GregorianCalendar
+import java.util.Locale
 import java.util.TimeZone
 
 data class YearMonthKey(
@@ -37,12 +38,30 @@ object DateHelper {
         )
     }
 
+    fun isEnglish(): Boolean = Locale.getDefault().language.startsWith("en", ignoreCase = true)
+
+    fun toIsoDate(epochDay: Long): String {
+        val cal = utcCalFromEpochDay(epochDay)
+        val y = cal.get(Calendar.YEAR)
+        val m = cal.get(Calendar.MONTH) + 1
+        val d = cal.get(Calendar.DAY_OF_MONTH)
+        return String.format(Locale.US, "%04d-%02d-%02d", y, m, d)
+    }
+
     fun greetingForCurrentHour(): String {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return when {
-            hour in 5..11 -> "Buenos días"
-            hour in 12..19 -> "Buenas tardes"
-            else -> "Buenas noches"
+        return if (isEnglish()) {
+            when {
+                hour in 5..11 -> "Good morning"
+                hour in 12..19 -> "Good afternoon"
+                else -> "Good evening"
+            }
+        } else {
+            when {
+                hour in 5..11 -> "Buenos días"
+                hour in 12..19 -> "Buenas tardes"
+                else -> "Buenas noches"
+            }
         }
     }
 
@@ -133,63 +152,89 @@ object DateHelper {
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
     )
 
+    private val monthNamesEn = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December",
+    )
+
     private val shortMonthNamesEs = listOf(
         "ene", "feb", "mar", "abr", "may", "jun",
         "jul", "ago", "sep", "oct", "nov", "dic",
     )
 
+    private val shortMonthNamesEn = listOf(
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    )
+
     private val weekdayInitialsMonEs = listOf("L", "M", "X", "J", "V", "S", "D")
     private val weekdayInitialsSunEs = listOf("D", "L", "M", "X", "J", "V", "S")
+    private val weekdayInitialsMonEn = listOf("M", "T", "W", "T", "F", "S", "S")
+    private val weekdayInitialsSunEn = listOf("S", "M", "T", "W", "T", "F", "S")
 
     private val weekdayShortMonEs = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+    private val weekdayShortMonEn = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
     private val weekdayNamesEs = listOf(
         "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo",
     )
+    private val weekdayNamesEn = listOf(
+        "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
+    )
+
+    private fun activeMonthNames(): List<String> = if (isEnglish()) monthNamesEn else monthNamesEs
+    private fun activeShortMonths(): List<String> = if (isEnglish()) shortMonthNamesEn else shortMonthNamesEs
+    private fun activeWeekdays(): List<String> = if (isEnglish()) weekdayNamesEn else weekdayNamesEs
+    private fun activeShortWeekdays(): List<String> = if (isEnglish()) weekdayShortMonEn else weekdayShortMonEs
 
     fun weekdayInitials(startsOnSunday: Boolean = false): List<String> =
-        if (startsOnSunday) weekdayInitialsSunEs else weekdayInitialsMonEs
+        if (isEnglish()) {
+            if (startsOnSunday) weekdayInitialsSunEn else weekdayInitialsMonEn
+        } else {
+            if (startsOnSunday) weekdayInitialsSunEs else weekdayInitialsMonEs
+        }
 
     fun shortWeekdayName(epochDay: Long): String =
-        weekdayShortMonEs[isoDayOfWeek(epochDay) - 1]
+        activeShortWeekdays()[isoDayOfWeek(epochDay) - 1]
 
     fun formatMonthYear(ym: YearMonthKey): String =
-        "${monthNamesEs[ym.month - 1]} ${ym.year}"
+        "${activeMonthNames()[ym.month - 1]} ${ym.year}"
 
     fun formatFullDate(epochDay: Long): String {
-        val dow = weekdayNamesEs[isoDayOfWeek(epochDay) - 1]
+        val dow = activeWeekdays()[isoDayOfWeek(epochDay) - 1]
         val day = dayOfMonth(epochDay)
-        val month = shortMonthNamesEs[monthOfYear(epochDay) - 1]
-        return "$dow, $day $month"
+        val month = activeShortMonths()[monthOfYear(epochDay) - 1]
+        return if (isEnglish()) "$dow, $month $day" else "$dow, $day $month"
     }
 
     fun formatShortDayMonth(epochDay: Long): String {
         val day = dayOfMonth(epochDay)
-        val month = shortMonthNamesEs[monthOfYear(epochDay) - 1]
-        return "$day $month"
+        val month = activeShortMonths()[monthOfYear(epochDay) - 1]
+        return if (isEnglish()) "$month $day" else "$day $month"
     }
 
     fun shortMonthAbbrev(epochDay: Long): String {
-        val raw = shortMonthNamesEs[monthOfYear(epochDay) - 1]
+        val raw = activeShortMonths()[monthOfYear(epochDay) - 1]
         return raw.replaceFirstChar { it.uppercaseChar() }
     }
 
     fun fullWeekdayName(isoDay: Int): String =
-        weekdayNamesEs[(isoDay - 1).coerceIn(0, 6)]
+        activeWeekdays()[(isoDay - 1).coerceIn(0, 6)]
 
     fun formatWeekRange(weekStartEpochDay: Long): String {
         val weekEndEpochDay = weekStartEpochDay + 6L
         val startDay = dayOfMonth(weekStartEpochDay)
         val endDay = dayOfMonth(weekEndEpochDay)
-        val startMonth = shortMonthNamesEs[monthOfYear(weekStartEpochDay) - 1]
-        val endMonth = shortMonthNamesEs[monthOfYear(weekEndEpochDay) - 1]
-        return if (startMonth == endMonth) {
-            "$startDay – $endDay $endMonth"
+        val months = activeShortMonths()
+        val startMonth = months[monthOfYear(weekStartEpochDay) - 1]
+        val endMonth = months[monthOfYear(weekEndEpochDay) - 1]
+        return if (isEnglish()) {
+            if (startMonth == endMonth) "$startMonth $startDay – $endDay" else "$startMonth $startDay – $endMonth $endDay"
         } else {
-            "$startDay $startMonth – $endDay $endMonth"
+            if (startMonth == endMonth) "$startDay – $endDay $endMonth" else "$startDay $startMonth – $endDay $endMonth"
         }
     }
 
     fun monthName(month: Int): String =
-        monthNamesEs[(month - 1).coerceIn(0, 11)]
+        activeMonthNames()[(month - 1).coerceIn(0, 11)]
 }

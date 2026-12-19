@@ -47,9 +47,11 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.local.CycleTaskEntity
+import com.example.data.preferences.ThemePreferencesRepository
 import com.example.notifications.CycleAlarmScheduler
 import com.example.util.DateHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -63,7 +65,11 @@ data class WidgetCycleItem(
     val isSoon: Boolean,
 )
 
-private fun buildWidgetCycleItems(cycles: List<CycleTaskEntity>, today: Long): List<WidgetCycleItem> {
+private fun buildWidgetCycleItems(
+    context: Context,
+    cycles: List<CycleTaskEntity>,
+    today: Long,
+): List<WidgetCycleItem> {
     return cycles
         .filter { !it.isArchived }
         .map { c ->
@@ -72,11 +78,11 @@ private fun buildWidgetCycleItems(cycles: List<CycleTaskEntity>, today: Long): L
             val daysRemaining = (dueDay - today).toInt()
             val warningThreshold = (interval / 4).coerceIn(1, 5)
             val status = when {
-                daysRemaining < -1 -> "${-daysRemaining}d retraso"
-                daysRemaining == -1 -> "1d retraso"
-                daysRemaining == 0 -> "Vence hoy"
-                daysRemaining == 1 -> "Vence mañana"
-                else -> "En $daysRemaining días"
+                daysRemaining < -1 -> context.getString(R.string.cycle_status_overdue_short, -daysRemaining)
+                daysRemaining == -1 -> context.getString(R.string.cycle_status_overdue_short, 1)
+                daysRemaining == 0 -> context.getString(R.string.cycle_status_due_today)
+                daysRemaining == 1 -> context.getString(R.string.cycle_status_due_tomorrow)
+                else -> context.getString(R.string.cycle_status_in_days_short, daysRemaining)
             }
             WidgetCycleItem(
                 entity = c,
@@ -96,18 +102,22 @@ class CyclesWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val dao = AppDatabase.getInstance(context).cycleDao()
+        val prefs = ThemePreferencesRepository(context).preferencesFlow.first()
+        val palette = WidgetThemeResolver.resolve(context, prefs)
+        val localizedCtx = WidgetThemeResolver.localizedContext(context, prefs.appLanguage)
         val today = DateHelper.todayEpochDay()
         val initialItems = withContext(Dispatchers.IO) {
-            buildWidgetCycleItems(dao.getCyclesOnce(), today)
+            buildWidgetCycleItems(localizedCtx, dao.getCyclesOnce(), today)
         }
 
         provideContent {
             val items by dao.observeCycles()
-                .map { buildWidgetCycleItems(it, today) }
+                .map { buildWidgetCycleItems(localizedCtx, it, today) }
                 .collectAsState(initial = initialItems)
             GlanceTheme {
                 CyclesWidgetRootContent(
-                    context = context,
+                    context = localizedCtx,
+                    palette = palette,
                     items = items,
                 )
             }
@@ -118,6 +128,7 @@ class CyclesWidget : GlanceAppWidget() {
 @Composable
 private fun CyclesWidgetRootContent(
     context: Context,
+    palette: WidgetThemePalette,
     items: List<WidgetCycleItem>,
 ) {
     val size = LocalSize.current
@@ -129,88 +140,97 @@ private fun CyclesWidgetRootContent(
         putExtra(CycleAlarmScheduler.EXTRA_OPEN_TAB, "ciclos")
     }
 
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.surface)
             .cornerRadius(22.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(if (palette.showOutlines) palette.outline else palette.background)
+            .padding(if (palette.showOutlines) 1.dp else 0.dp),
     ) {
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalAlignment = Alignment.Horizontal.Start,
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(palette.background)
+                .cornerRadius(if (palette.showOutlines) 21.dp else 22.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
-            Text(
-                text = context.getString(R.string.cycles_widget_name),
-                style = TextStyle(
-                    color = GlanceTheme.colors.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                modifier = GlanceModifier.clickable(actionStartActivity(openCiclosIntent)),
-            )
-            Spacer(modifier = GlanceModifier.defaultWeight())
-            if (hasUndo) {
-                Box(
-                    modifier = GlanceModifier
-                        .size(28.dp)
-                        .cornerRadius(14.dp)
-                        .background(GlanceTheme.colors.secondaryContainer)
-                        .clickable(actionRunCallback<UndoCycleWidgetAction>()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        provider = ImageProvider(R.drawable.ic_widget_undo),
-                        contentDescription = context.getString(R.string.widget_undo_cd),
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-                        modifier = GlanceModifier.size(16.dp),
-                    )
-                }
-                Spacer(modifier = GlanceModifier.width(6.dp))
-            }
-            Text(
-                text = "Ciclos",
-                style = TextStyle(
-                    color = GlanceTheme.colors.primary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                modifier = GlanceModifier.clickable(actionStartActivity(openCiclosIntent)),
-            )
-        }
-
-        Spacer(modifier = GlanceModifier.height(8.dp))
-
-        if (visibleItems.isEmpty()) {
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .clickable(actionStartActivity(openCiclosIntent)),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.Horizontal.Start,
             ) {
                 Text(
-                    text = context.getString(R.string.cycles_widget_empty),
+                    text = context.getString(R.string.cycles_widget_name),
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 12.sp,
+                        color = palette.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
+                    modifier = GlanceModifier.clickable(actionStartActivity(openCiclosIntent)),
+                )
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                if (hasUndo) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(28.dp)
+                            .cornerRadius(14.dp)
+                            .background(palette.accentSoftBg)
+                            .clickable(actionRunCallback<UndoCycleWidgetAction>()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.ic_widget_undo),
+                            contentDescription = context.getString(R.string.widget_undo_cd),
+                            colorFilter = ColorFilter.tint(palette.accent),
+                            modifier = GlanceModifier.size(16.dp),
+                        )
+                    }
+                    Spacer(modifier = GlanceModifier.width(6.dp))
+                }
+                Text(
+                    text = context.getString(R.string.nav_cycles),
+                    style = TextStyle(
+                        color = palette.accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    modifier = GlanceModifier.clickable(actionStartActivity(openCiclosIntent)),
                 )
             }
-        } else {
-            Column(
-                modifier = GlanceModifier.fillMaxSize(),
-                verticalAlignment = Alignment.Vertical.CenterVertically,
-            ) {
-                visibleItems.forEachIndexed { idx, item ->
-                    if (idx > 0) {
-                        Spacer(modifier = GlanceModifier.height(6.dp))
-                    }
-                    CycleWidgetRowItem(
-                        context = context,
-                        item = item,
-                        openIntent = openCiclosIntent,
+
+            Spacer(modifier = GlanceModifier.height(8.dp))
+
+            if (visibleItems.isEmpty()) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .clickable(actionStartActivity(openCiclosIntent)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = context.getString(R.string.cycles_widget_empty),
+                        style = TextStyle(
+                            color = palette.onSurfaceVariant,
+                            fontSize = 12.sp,
+                        ),
                     )
+                }
+            } else {
+                Column(
+                    modifier = GlanceModifier.fillMaxSize(),
+                    verticalAlignment = Alignment.Vertical.CenterVertically,
+                ) {
+                    visibleItems.forEachIndexed { idx, item ->
+                        if (idx > 0) {
+                            Spacer(modifier = GlanceModifier.height(6.dp))
+                        }
+                        CycleWidgetRowItem(
+                            context = context,
+                            palette = palette,
+                            item = item,
+                            openIntent = openCiclosIntent,
+                        )
+                    }
                 }
             }
         }
@@ -220,25 +240,27 @@ private fun CyclesWidgetRootContent(
 @Composable
 private fun CycleWidgetRowItem(
     context: Context,
+    palette: WidgetThemePalette,
     item: WidgetCycleItem,
     openIntent: Intent,
 ) {
-    val ringProvider = when {
-        item.isUrgent -> ColorProvider(day = Color(0xFFDC2626), night = Color(0xFFF87171))
-        item.isSoon -> ColorProvider(day = Color(0xFFD97706), night = Color(0xFFFBBF24))
-        else -> ColorProvider(day = Color(0xFF10B981), night = Color(0xFF34D399))
+    val ringColor = when {
+        item.isUrgent -> if (palette.isDark) Color(0xFFF87171) else Color(0xFFDC2626)
+        item.isSoon -> if (palette.isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+        else -> if (palette.isDark) Color(0xFF34D399) else Color(0xFF059669)
     }
-    val whiteProvider = ColorProvider(day = Color.White, night = Color.White)
+    val ringProvider = ColorProvider(day = ringColor, night = ringColor)
+    val badgeFg = if (palette.isDark) Color(0xFF0F172A) else Color.White
+    val badgeFgProvider = ColorProvider(day = badgeFg, night = badgeFg)
 
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .background(GlanceTheme.colors.surfaceVariant)
+            .background(palette.rowBackground)
             .cornerRadius(14.dp)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Mini ring badge representing urgency state
         Box(
             modifier = GlanceModifier
                 .size(28.dp)
@@ -255,7 +277,7 @@ private fun CycleWidgetRowItem(
             Text(
                 text = badgeText,
                 style = TextStyle(
-                    color = whiteProvider,
+                    color = badgeFgProvider,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -282,7 +304,7 @@ private fun CycleWidgetRowItem(
                     text = item.entity.name,
                     maxLines = 1,
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = palette.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -305,7 +327,7 @@ private fun CycleWidgetRowItem(
             modifier = GlanceModifier
                 .size(34.dp)
                 .cornerRadius(17.dp)
-                .background(GlanceTheme.colors.secondaryContainer)
+                .background(ColorProvider(day = ringColor.copy(alpha = 0.14f), night = ringColor.copy(alpha = 0.22f)))
                 .clickable(
                     actionRunCallback<CompleteCycleWidgetAction>(
                         actionParametersOf(CycleIdParamKey to item.entity.id),

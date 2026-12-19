@@ -43,33 +43,39 @@ data class ExpressiveUiStyle(
         val clamped = surfaceOpacity.coerceIn(0.15f, 1.0f)
         val blurAlphaMod = if (effectiveBlurEnabled && clamped < 0.99f) 0.88f else 1.0f
         if (!isDark && pureWhiteGlass && cardSkin != CardSkin.NEON_AMOLED) {
-            return Color(0xFFF6F8FA).copy(alpha = (clamped * blurAlphaMod * 0.80f).coerceIn(0.14f, 0.86f))
+            return Color(0xFFFFFFFF).copy(alpha = (clamped * blurAlphaMod * 0.90f).coerceIn(0.62f, 0.96f))
         }
         return when (cardSkin) {
-            CardSkin.CLASSIC -> base.copy(alpha = (clamped * blurAlphaMod).coerceIn(0.12f, 1.0f))
+            CardSkin.CLASSIC -> base.copy(
+                alpha = if (isDark) (clamped * blurAlphaMod).coerceIn(0.18f, 1.0f) else (clamped * blurAlphaMod).coerceIn(0.70f, 1.0f),
+            )
             CardSkin.GLASS -> {
                 val glassBase = if (isDark) {
                     MaterialTheme.colorScheme.surfaceContainerHigh
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLowest
+                    Color(0xFFFFFFFF)
                 }
-                glassBase.copy(alpha = (clamped * blurAlphaMod * 0.68f).coerceIn(0.12f, 0.78f))
+                glassBase.copy(
+                    alpha = if (isDark) (clamped * blurAlphaMod * 0.70f).coerceIn(0.16f, 0.80f) else (clamped * blurAlphaMod * 0.86f).coerceIn(0.58f, 0.92f),
+                )
             }
             CardSkin.NEON_AMOLED -> {
                 val neonBase = if (isDark) {
                     Color(0xFF07070A)
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainerLowest
+                    Color(0xFFFFFFFF)
                 }
-                neonBase.copy(alpha = (clamped * blurAlphaMod).coerceIn(0.15f, 1.0f))
+                neonBase.copy(alpha = (clamped * blurAlphaMod).coerceIn(0.22f, 1.0f))
             }
             CardSkin.MINIMAL -> {
                 val minBase = if (isDark) {
                     MaterialTheme.colorScheme.surfaceContainer
                 } else {
-                    MaterialTheme.colorScheme.surface
+                    Color(0xFFF9FAFB)
                 }
-                minBase.copy(alpha = (clamped * blurAlphaMod * 0.60f).coerceIn(0.10f, 0.74f))
+                minBase.copy(
+                    alpha = if (isDark) (clamped * blurAlphaMod * 0.62f).coerceIn(0.14f, 0.76f) else (clamped * blurAlphaMod * 0.84f).coerceIn(0.56f, 0.90f),
+                )
             }
         }
     }
@@ -77,20 +83,22 @@ data class ExpressiveUiStyle(
     @Composable
     fun floatingBarContainerColor(): Color {
         val clamped = surfaceOpacity.coerceIn(0.15f, 1.0f)
-        val blurFactor = if (effectiveBlurEnabled) 0.72f else 1.0f
+        val blurFactor = if (effectiveBlurEnabled) 0.84f else 1.0f
         if (!isDark && pureWhiteGlass) {
-            val targetAlpha = (clamped * blurFactor * 0.88f).coerceIn(0.24f, 0.94f)
+            val targetAlpha = (clamped * blurFactor * 0.94f).coerceIn(0.72f, 0.98f)
             return Color(0xFFFFFFFF).copy(alpha = targetAlpha)
         }
         val skinFactor = when (cardSkin) {
             CardSkin.CLASSIC -> 1.0f
-            CardSkin.GLASS -> 0.72f
-            CardSkin.NEON_AMOLED -> 0.90f
-            CardSkin.MINIMAL -> 0.80f
+            CardSkin.GLASS -> if (isDark) 0.76f else 0.90f
+            CardSkin.NEON_AMOLED -> 0.92f
+            CardSkin.MINIMAL -> if (isDark) 0.84f else 0.92f
         }
-        val targetAlpha = (clamped * blurFactor * skinFactor).coerceIn(0.20f, 1.0f)
+        val targetAlpha = (clamped * blurFactor * skinFactor).coerceIn(if (isDark) 0.28f else 0.72f, 1.0f)
         return if (cardSkin == CardSkin.NEON_AMOLED && isDark) {
             Color(0xFF0A0A0E).copy(alpha = targetAlpha)
+        } else if (!isDark) {
+            Color(0xFFFFFFFF).copy(alpha = targetAlpha)
         } else {
             MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = targetAlpha)
         }
@@ -105,48 +113,57 @@ data class ExpressiveUiStyle(
         val b = containerColor.blue * a + bg.blue * (1f - a)
         val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
         return if (lum < 0.45f) {
-            if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFFF4F4F5)
+            if (isDark) MaterialTheme.colorScheme.onSurface else Color(0xFFF9FAFB)
         } else {
-            if (!isDark) MaterialTheme.colorScheme.onSurface else Color(0xFF141816)
+            Color(0xFF111827)
         }
     }
 
     @Composable
     fun cardSecondaryContentColor(containerColor: Color = cardContainerColor()): Color {
-        return cardContentColor(containerColor).copy(alpha = 0.72f)
+        val primary = cardContentColor(containerColor)
+        return if (primary == Color(0xFF111827)) Color(0xFF374151) else primary.copy(alpha = 0.74f)
     }
 
     fun cardElevation(): Dp {
-        return if (pureBlack || pureWhiteGlass || surfaceOpacity < 0.96f || cardSkin != CardSkin.CLASSIC) 0.dp else 1.dp
+        return when {
+            pureBlack || cardSkin == CardSkin.NEON_AMOLED -> 0.dp
+            !isDark && (pureWhiteGlass || surfaceOpacity >= 0.85f) -> 1.5.dp
+            surfaceOpacity < 0.96f || cardSkin != CardSkin.CLASSIC -> 0.dp
+            else -> 1.dp
+        }
     }
 
     @Composable
     fun cardBorder(): BorderStroke? {
-        // Outlines toggle is completely independent so users can remove borders on any skin
+        // Outlines toggle is completely independent and strictly capped at crisp 1.dp
         if (!outlinesEnabled) return null
         if (!isDark && pureWhiteGlass && cardSkin != CardSkin.NEON_AMOLED) {
             return BorderStroke(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
+                color = Color(0xFFE5E7EB),
             )
         }
         return when (cardSkin) {
             CardSkin.NEON_AMOLED -> BorderStroke(
-                width = 1.35.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.90f),
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.85f else 0.65f),
             )
             CardSkin.GLASS -> BorderStroke(
                 width = 1.dp,
-                color = (if (isDark) Color.White else MaterialTheme.colorScheme.outlineVariant)
-                    .copy(alpha = 0.42f),
+                color = if (isDark) Color.White.copy(alpha = 0.22f) else Color(0xFFE5E7EB),
             )
             CardSkin.MINIMAL -> BorderStroke(
-                width = 0.9.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                width = 1.dp,
+                color = if (isDark) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f) else Color(0xFFE5E7EB),
             )
             CardSkin.CLASSIC -> BorderStroke(
                 width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (pureBlack) 0.75f else 0.65f),
+                color = if (isDark) {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (pureBlack) 0.75f else 0.60f)
+                } else {
+                    Color(0xFFE5E7EB)
+                },
             )
         }
     }
@@ -221,17 +238,17 @@ private val MonochromeLightColorScheme = lightColorScheme(
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFEAECEB),
     onTertiaryContainer = Color(0xFF1B1F1D),
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF141414),
-    surface = Color(0xFFFAFAFA),
-    onSurface = Color(0xFF141414),
+    background = Color(0xFFF8FAFC),
+    onBackground = Color(0xFF111827),
+    surface = Color(0xFFF8FAFC),
+    onSurface = Color(0xFF111827),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF3F3F3),
-    surfaceContainer = Color(0xFFECECEC),
-    surfaceContainerHigh = Color(0xFFE4E4E4),
-    onSurfaceVariant = Color(0xFF52525B),
-    outline = Color(0xFF71717A),
-    outlineVariant = Color(0xFFD4D4D8),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF3F4F6),
+    surfaceContainerHigh = Color(0xFFE5E7EB),
+    onSurfaceVariant = Color(0xFF374151),
+    outline = Color(0xFF6B7280),
+    outlineVariant = Color(0xFFE5E7EB),
 )
 
 private val MonochromeDarkColorScheme = darkColorScheme(
@@ -301,13 +318,17 @@ private fun ColorScheme.withPureBlack(): ColorScheme = copy(
 
 private fun ColorScheme.withPureWhiteGlass(): ColorScheme = copy(
     background = Color.White,
+    onBackground = Color(0xFF111827),
     surface = Color.White,
+    onSurface = Color(0xFF111827),
+    onSurfaceVariant = Color(0xFF374151),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF6F8FA),
-    surfaceContainer = Color(0xFFF0F3F7),
-    surfaceContainerHigh = Color(0xFFE9EEF4),
-    surfaceContainerHighest = Color(0xFFDFE6EE),
-    outlineVariant = Color(0xFFD0D9E3),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF3F4F6),
+    surfaceContainerHigh = Color(0xFFECEFF3),
+    surfaceContainerHighest = Color(0xFFE5E7EB),
+    outline = Color(0xFF6B7280),
+    outlineVariant = Color(0xFFE5E7EB),
 )
 
 @Composable

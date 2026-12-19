@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,9 @@ import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,6 +53,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,7 +73,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -458,6 +465,7 @@ fun HabitCardHeader(
     onAdjustTodayCounter: (Int) -> Unit,
     onUndoToday: (() -> Unit)? = null,
     onFeedbackMessage: ((String) -> Unit)? = null,
+    isTourTarget: Boolean = false,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
@@ -608,6 +616,7 @@ fun HabitCardHeader(
                                     }
                                 },
                             )
+                            .then(if (isTourTarget) Modifier.tourTarget("tour_habit_check") else Modifier)
                             .testTag("today_inc_${item.entity.id}"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -650,7 +659,7 @@ fun HabitCardHeader(
                     Surface(
                         shape = CircleShape,
                         color = if (item.todayCompleted) accent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = if (!item.todayCompleted) BorderStroke(1.5.dp, accent.copy(alpha = 0.6f)) else null,
+                        border = if (!item.todayCompleted) BorderStroke(1.dp, accent.copy(alpha = 0.65f)) else null,
                         modifier = Modifier
                             .size(48.dp)
                             .scale(todayScale)
@@ -674,6 +683,7 @@ fun HabitCardHeader(
                                     }
                                 },
                             )
+                            .then(if (isTourTarget) Modifier.tourTarget("tour_habit_check") else Modifier)
                             .testTag("today_check_${item.entity.id}"),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -766,14 +776,20 @@ fun HabitHeatmapCard(
     onMoveDownClick: (() -> Unit)? = null,
     onUndoToday: (() -> Unit)? = null,
     onFeedbackMessage: ((String) -> Unit)? = null,
+    onTogglePastDay: ((Long) -> Unit)? = null,
+    onAdjustPastCounter: ((Long, Int) -> Unit)? = null,
+    dailyNotes: Map<Long, String> = emptyMap(),
+    isTourTarget: Boolean = false,
 ) {
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
     val view = LocalView.current
+    val density = LocalDensity.current
     val accent = HabitPalette.swatchFor(item.entity.colorIndex).color(style.isDark)
     val emptyCellColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val currentWeekStart = DateHelper.startOfWeekEpochDay(todayEpochDay, startsOnSunday)
     var showMenu by remember { mutableStateOf(false) }
+    var selectedPastDay by remember { mutableStateOf<Long?>(null) }
 
     fun handlePrimaryTap() {
         HapticEngine.heavyClick(context, style.hapticsEnabled, view)
@@ -818,14 +834,15 @@ fun HabitHeatmapCard(
                     onAdjustTodayCounter = onAdjustTodayCounter,
                     onUndoToday = onUndoToday,
                     onFeedbackMessage = onFeedbackMessage,
+                    isTourTarget = isTourTarget,
                 )
 
-                // Edge-to-edge adaptive heatmap grid with unclipped rounded corners on every cell
+                // Edge-to-edge adaptive heatmap grid with unclipped rounded corners and per-day tap popover
                 BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(86.dp)
-                        .clickable { onOpenDaySheet(todayEpochDay) }
+                        .then(if (isTourTarget) Modifier.tourTarget("tour_habit_grid") else Modifier)
                         .testTag("habit_heatmap_${item.entity.id}"),
                 ) {
                     val gapDp = 3.dp
@@ -840,7 +857,29 @@ fun HabitHeatmapCard(
                     Canvas(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(heightDp),
+                            .height(heightDp)
+                            .pointerInput(weeksToShow, startWeek, todayEpochDay) {
+                                val insetPx = with(density) { insetDp.toPx() }
+                                val gapPx = with(density) { gapDp.toPx() }
+                                detectTapGestures { offset ->
+                                    val drawW = (size.width - insetPx * 2f).coerceAtLeast(10f)
+                                    val drawH = (size.height - insetPx * 2f).coerceAtLeast(10f)
+                                    val cellW = ((drawW - gapPx * (weeksToShow - 1)) / weeksToShow).coerceAtLeast(4f)
+                                    val cellH = ((drawH - gapPx * 6) / 7f).coerceAtLeast(4f)
+                                    val totalGridH = cellH * 7f + gapPx * 6f
+                                    val startY = insetPx + ((drawH - totalGridH) / 2f).coerceAtLeast(0f)
+
+                                    val col = ((offset.x - insetPx) / (cellW + gapPx)).toInt().coerceIn(0, weeksToShow - 1)
+                                    val row = ((offset.y - startY) / (cellH + gapPx)).toInt().coerceIn(0, 6)
+                                    val tappedDay = startWeek + (col * 7L) + row
+                                    if (tappedDay <= todayEpochDay) {
+                                        HapticEngine.click(context, style.hapticsEnabled, view)
+                                        selectedPastDay = tappedDay
+                                    } else {
+                                        onOpenDaySheet(todayEpochDay)
+                                    }
+                                }
+                            },
                     ) {
                         val inset = insetDp.toPx()
                         val gap = gapDp.toPx()
@@ -886,6 +925,165 @@ fun HabitHeatmapCard(
                 onMoveDown = onMoveDownClick,
             )
         }
+    }
+
+    selectedPastDay?.let { day ->
+        val dayCount = item.countOn(day)
+        val dayDone = item.isCompletedOn(day)
+        val dayNote = dailyNotes[day].orEmpty()
+        AlertDialog(
+            onDismissRequest = { selectedPastDay = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.testTag("past_day_dialog"),
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    HabitBadge(entity = item.entity, accent = accent, modifier = Modifier.size(36.dp))
+                    Column {
+                        Text(
+                            text = item.entity.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = DateHelper.formatFullDate(day),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val statusLabel = if (item.entity.isCounterMode) {
+                        stringResource(R.string.past_day_counter_status, dayCount, item.entity.dailyGoalCount)
+                    } else if (dayDone) {
+                        stringResource(R.string.past_day_done)
+                    } else {
+                        stringResource(R.string.past_day_pending)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (dayDone) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, if (dayDone) accent.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (dayDone) accent else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+
+                    if (dayNote.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.past_day_note_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = dayNote,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+
+                    if (item.entity.isCounterMode) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onAdjustPastCounter?.invoke(day, -1)
+                                },
+                                enabled = dayCount > 0,
+                                modifier = Modifier.testTag("past_day_dec_btn"),
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Restar", modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                text = "$dayCount / ${item.entity.dailyGoalCount}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 18.dp),
+                            )
+                            Button(
+                                onClick = {
+                                    HapticEngine.heavyClick(context, style.hapticsEnabled, view)
+                                    onAdjustPastCounter?.invoke(day, 1)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                                modifier = Modifier.testTag("past_day_inc_btn"),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Sumar", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                HapticEngine.heavyClick(context, style.hapticsEnabled, view)
+                                onTogglePastDay?.invoke(day)
+                            },
+                            colors = if (dayDone) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = Color.White,
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("past_day_toggle_btn"),
+                        ) {
+                            Icon(
+                                imageVector = if (dayDone) Icons.Rounded.Close else Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(if (dayDone) R.string.past_day_unmark else R.string.past_day_mark),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { selectedPastDay = null },
+                    modifier = Modifier.testTag("past_day_close_btn"),
+                ) {
+                    Text(stringResource(R.string.close))
+                }
+            },
+        )
     }
 }
 

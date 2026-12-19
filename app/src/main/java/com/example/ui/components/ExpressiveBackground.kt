@@ -11,10 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -108,57 +108,74 @@ fun ExpressiveBackground(
             .fillMaxSize()
             .background(bgColor),
     ) {
-        // Real RenderEffect ambient frosted backdrop layer so glass transparency & blur are clearly perceptible
+        // Crisp radial-gradient ambient glow layer (avoids Modifier.blur border artifacts & keeps full pattern sharpness)
         if (style.effectiveBlurEnabled && !style.pureBlack) {
-            val orbAlpha = if (style.isDark) 0.16f else 0.12f
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(48.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
-            ) {
+            val orbAlpha = if (style.isDark) 0.17f else 0.11f
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r1 = size.minDimension * 0.72f
+                val c1 = Offset(size.width * 0.18f, size.height * 0.22f)
                 drawCircle(
-                    color = primaryGlow.copy(alpha = orbAlpha),
-                    radius = size.minDimension * 0.42f,
-                    center = Offset(size.width * 0.18f, size.height * 0.22f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(primaryGlow.copy(alpha = orbAlpha), Color.Transparent),
+                        center = c1,
+                        radius = r1,
+                    ),
+                    radius = r1,
+                    center = c1,
                 )
+                val r2 = size.minDimension * 0.64f
+                val c2 = Offset(size.width * 0.84f, size.height * 0.68f)
                 drawCircle(
-                    color = secondaryGlow.copy(alpha = orbAlpha * 0.8f),
-                    radius = size.minDimension * 0.36f,
-                    center = Offset(size.width * 0.84f, size.height * 0.68f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(secondaryGlow.copy(alpha = orbAlpha * 0.85f), Color.Transparent),
+                        center = c2,
+                        radius = r2,
+                    ),
+                    radius = r2,
+                    center = c2,
                 )
+                val r3 = size.minDimension * 0.50f
+                val c3 = Offset(size.width * 0.50f, size.height * 0.92f)
                 drawCircle(
-                    color = primaryGlow.copy(alpha = orbAlpha * 0.6f),
-                    radius = size.minDimension * 0.28f,
-                    center = Offset(size.width * 0.50f, size.height * 0.92f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(primaryGlow.copy(alpha = orbAlpha * 0.60f), Color.Transparent),
+                        center = c3,
+                        radius = r3,
+                    ),
+                    radius = r3,
+                    center = c3,
                 )
             }
         } else if (style.effectiveBlurEnabled && style.pureBlack && style.surfaceOpacity < 0.98f) {
-            // Subtle deep AMOLED ambient glow behind frosted cards
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(54.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
-            ) {
+            // Subtle crisp radial ambient glow behind translucent AMOLED cards
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r1 = size.minDimension * 0.68f
+                val c1 = Offset(size.width * 0.22f, size.height * 0.25f)
                 drawCircle(
-                    color = primaryGlow.copy(alpha = 0.13f),
-                    radius = size.minDimension * 0.40f,
-                    center = Offset(size.width * 0.22f, size.height * 0.25f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(primaryGlow.copy(alpha = 0.14f), Color.Transparent),
+                        center = c1,
+                        radius = r1,
+                    ),
+                    radius = r1,
+                    center = c1,
                 )
+                val r2 = size.minDimension * 0.58f
+                val c2 = Offset(size.width * 0.80f, size.height * 0.72f)
                 drawCircle(
-                    color = secondaryGlow.copy(alpha = 0.10f),
-                    radius = size.minDimension * 0.34f,
-                    center = Offset(size.width * 0.80f, size.height * 0.72f),
+                    brush = Brush.radialGradient(
+                        colors = listOf(secondaryGlow.copy(alpha = 0.10f), Color.Transparent),
+                        center = c2,
+                        radius = r2,
+                    ),
+                    radius = r2,
+                    center = c2,
                 )
             }
         }
 
         if (resolvedPattern != BackgroundPattern.NONE) {
-            val patternBlurModifier = if (style.effectiveBlurEnabled && style.surfaceOpacity < 0.65f) {
-                Modifier.blur(1.4.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-            } else {
-                Modifier
-            }
-            Canvas(modifier = Modifier.fillMaxSize().then(patternBlurModifier)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 val spacing = 24.dp.toPx()
                 when (resolvedPattern) {
                     BackgroundPattern.NONE, BackgroundPattern.RANDOM -> Unit

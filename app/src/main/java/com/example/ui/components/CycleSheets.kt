@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.Manifest
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -58,6 +59,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -86,6 +88,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.example.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -140,7 +144,6 @@ fun CreateEditCycleSheet(
     val style = LocalExpressiveStyle.current
     val context = LocalContext.current
     val view = LocalView.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scrollState = rememberScrollState()
 
     val initialDecomposed = remember(editingCycle) {
@@ -178,6 +181,63 @@ fun CreateEditCycleSheet(
     var snoozeMinutes by remember(editingCycle) { mutableIntStateOf(editingCycle?.snoozeMinutes ?: 15) }
     var permissionDeniedHint by remember { mutableStateOf(false) }
     var moreOptionsExpanded by remember(editingCycle) { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val initName = editingCycle?.name ?: ""
+    val initSubtitle = editingCycle?.subtitle ?: ""
+    val initIconKey = editingCycle?.iconKey ?: "schedule"
+    val initUseEmoji = editingCycle == null || !editingCycle.emoji.isNullOrBlank()
+    val initEmoji = editingCycle?.emoji ?: "🛏️"
+    val initColor = editingCycle?.colorIndex ?: 4
+    val initReminderEnabled = editingCycle?.reminderEnabled ?: false
+    val initHour = editingCycle?.reminderHour ?: 9
+    val initMinute = editingCycle?.reminderMinute ?: 0
+    val initScheduleType = editingCycle?.scheduleTypeEnum ?: CycleReminderScheduleType.INTERVAL
+    val initDaysBefore = editingCycle?.reminderDaysBefore ?: 0
+    val initWeekdaysMask = if ((editingCycle?.reminderWeekdaysMask ?: 0) == 0) 0b0000001 else editingCycle!!.reminderWeekdaysMask
+    val initReminderMessage = editingCycle?.reminderMessage ?: ""
+    val initSnooze = editingCycle?.snoozeMinutes ?: 15
+
+    val hasUnsavedChanges = name != initName ||
+        subtitle != initSubtitle ||
+        intervalUnit != initialDecomposed.second ||
+        intervalCountText != initialDecomposed.first.toString() ||
+        selectedIconKey != initIconKey ||
+        useEmoji != initUseEmoji ||
+        selectedEmoji != initEmoji ||
+        selectedColorIndex != initColor ||
+        reminderEnabled != initReminderEnabled ||
+        reminderHour != initHour ||
+        reminderMinute != initMinute ||
+        scheduleType != initScheduleType ||
+        daysBefore != initDaysBefore ||
+        weekdaysMask != initWeekdaysMask ||
+        reminderMessage != initReminderMessage ||
+        snoozeMinutes != initSnooze
+
+    val requestDismiss = {
+        if (hasUnsavedChanges) {
+            showDiscardDialog = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden && hasUnsavedChanges) {
+                showDiscardDialog = true
+                false
+            } else {
+                true
+            }
+        },
+    )
+
+    BackHandler(enabled = hasUnsavedChanges) {
+        showDiscardDialog = true
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -226,8 +286,10 @@ fun CreateEditCycleSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() },
     ) {
         Column(
@@ -616,7 +678,7 @@ fun CreateEditCycleSheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = if (selected) BorderStroke(2.dp, accent) else null,
+                                    border = if (selected) BorderStroke(1.dp, accent) else null,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(14.dp))
@@ -644,7 +706,7 @@ fun CreateEditCycleSheet(
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (selected) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    border = if (selected) BorderStroke(2.dp, accent) else null,
+                                    border = if (selected) BorderStroke(1.dp, accent) else null,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .clip(RoundedCornerShape(14.dp))
@@ -1093,7 +1155,7 @@ fun CreateEditCycleSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("cancel_cycle_button"),
@@ -1186,6 +1248,40 @@ fun CreateEditCycleSheet(
             dismissButton = {
                 TextButton(onClick = { showTimePickerDialog = false }) {
                     Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.testTag("discard_changes_dialog"),
+            title = { Text(stringResource(R.string.discard_changes_title)) },
+            text = { Text(stringResource(R.string.discard_changes_body)) },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDiscardDialog = false },
+                    modifier = Modifier.testTag("discard_keep_editing_btn"),
+                ) {
+                    Text(stringResource(R.string.keep_editing))
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDiscardDialog = false
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.testTag("discard_confirm_btn"),
+                ) {
+                    Text(stringResource(R.string.discard))
                 }
             },
         )

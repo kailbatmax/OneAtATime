@@ -1,10 +1,13 @@
 package com.example
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import java.util.Locale
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -65,6 +68,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -79,9 +83,11 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,6 +103,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.AppDatabase
 import com.example.data.local.CycleTaskEntity
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppLauncherIcon
 import com.example.data.preferences.LauncherIconManager
 import com.example.data.preferences.ThemeMode
@@ -113,6 +120,11 @@ import com.example.ui.components.CreateEditActivitySheet
 import com.example.ui.components.CreateEditCycleSheet
 import com.example.ui.components.DayQuickToggleSheet
 import com.example.ui.components.ExpressiveBackground
+import com.example.ui.components.InteractiveTourOverlay
+import com.example.ui.components.LocalTourRegistry
+import com.example.ui.components.TourTargetRegistry
+import com.example.ui.components.defaultGuidedTourSteps
+import com.example.ui.components.tourTarget
 import com.example.ui.screens.CiclosScreen
 import com.example.ui.screens.HoyScreen
 import com.example.ui.screens.OnboardingScreen
@@ -224,10 +236,38 @@ class MainActivity : ComponentActivity() {
                             WeeklySummaryScheduler.cancel(appContext)
                         }
                     },
+                    onWidgetPrefsChanged = {
+                        runCatching { OneAtATimeWidget().updateAll(appContext) }
+                        runCatching { CyclesWidget().updateAll(appContext) }
+                    },
                 ),
             )
             val uiState by mainViewModel.uiState.collectAsStateWithLifecycle()
             val pendingIntentAction by pendingIntentActionState
+            val baseContext = LocalContext.current
+            val baseConfig = LocalConfiguration.current
+            val systemDefaultLocale = remember { Locale.getDefault() }
+
+            val targetLocale = remember(uiState.appearance.appLanguage, systemDefaultLocale) {
+                when (uiState.appearance.appLanguage) {
+                    AppLanguage.SYSTEM -> systemDefaultLocale
+                    AppLanguage.ES -> Locale.forLanguageTag("es")
+                    AppLanguage.EN -> Locale.forLanguageTag("en")
+                }
+            }
+            val localizedConfig = remember(baseConfig, targetLocale) {
+                Configuration(baseConfig).apply { setLocale(targetLocale) }
+            }
+            val localizedContext: Context = remember(baseContext, localizedConfig, uiState.appearance.appLanguage) {
+                if (uiState.appearance.appLanguage == AppLanguage.SYSTEM) {
+                    baseContext
+                } else {
+                    baseContext.createConfigurationContext(localizedConfig)
+                }
+            }
+            LaunchedEffect(targetLocale) {
+                Locale.setDefault(targetLocale)
+            }
 
             val isDark = when (uiState.appearance.themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -235,33 +275,38 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            OneAtATimeTheme(
-                darkTheme = isDark,
-                colorStyle = uiState.appearance.colorStyle,
-                customAccentIndex = uiState.appearance.customAccentIndex,
-                pureBlack = uiState.appearance.pureBlack,
-                pureWhiteGlass = uiState.appearance.pureWhiteGlass,
-                outlinesEnabled = uiState.appearance.outlinesEnabled,
-                blurEnabled = uiState.appearance.blurEnabled,
-                backgroundPattern = uiState.appearance.backgroundPattern,
-                patternIntensity = uiState.appearance.patternIntensity,
-                hapticsEnabled = uiState.appearance.hapticsEnabled,
-                uiScale = uiState.appearance.uiScale,
-                cardSkin = uiState.appearance.cardSkin,
-                surfaceOpacity = uiState.appearance.surfaceOpacity,
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
             ) {
-                ExpressiveBackground {
-                    if (!uiState.isLoading) {
-                        OneAtATimeRoot(
-                            uiState = uiState,
-                            widthSizeClass = widthSizeClass,
-                            viewModel = mainViewModel,
-                            openCiclosInitial = openCiclosInitial,
-                            pendingIntentAction = pendingIntentAction,
-                            onConsumeIntentAction = {
-                                pendingIntentActionState.value = pendingIntentAction.first to null
-                            },
-                        )
+                OneAtATimeTheme(
+                    darkTheme = isDark,
+                    colorStyle = uiState.appearance.colorStyle,
+                    customAccentIndex = uiState.appearance.customAccentIndex,
+                    pureBlack = uiState.appearance.pureBlack,
+                    pureWhiteGlass = uiState.appearance.pureWhiteGlass,
+                    outlinesEnabled = uiState.appearance.outlinesEnabled,
+                    blurEnabled = uiState.appearance.blurEnabled,
+                    backgroundPattern = uiState.appearance.backgroundPattern,
+                    patternIntensity = uiState.appearance.patternIntensity,
+                    hapticsEnabled = uiState.appearance.hapticsEnabled,
+                    uiScale = uiState.appearance.uiScale,
+                    cardSkin = uiState.appearance.cardSkin,
+                    surfaceOpacity = uiState.appearance.surfaceOpacity,
+                ) {
+                    ExpressiveBackground {
+                        if (!uiState.isLoading) {
+                            OneAtATimeRoot(
+                                uiState = uiState,
+                                widthSizeClass = widthSizeClass,
+                                viewModel = mainViewModel,
+                                openCiclosInitial = openCiclosInitial,
+                                pendingIntentAction = pendingIntentAction,
+                                onConsumeIntentAction = {
+                                    pendingIntentActionState.value = pendingIntentAction.first to null
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -330,6 +375,17 @@ private fun OneAtATimeApp(
     var openTodayNoteRequestId by remember { mutableIntStateOf(0) }
     var showArchivedDialog by remember { mutableStateOf(false) }
 
+    val tourRegistry = remember { TourTargetRegistry() }
+    var showGuidedTour by remember { mutableStateOf(false) }
+    var tourStepIndex by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(uiState.appearance.hasSeenGuidedTour, uiState.appearance.hasSeenOnboarding) {
+        if (uiState.appearance.hasSeenOnboarding && !uiState.appearance.hasSeenGuidedTour && !showGuidedTour) {
+            tourStepIndex = 0
+            showGuidedTour = true
+        }
+    }
+
     val demoNotificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -370,32 +426,36 @@ private fun OneAtATimeApp(
     val useRail = widthSizeClass != WindowWidthSizeClass.Compact
     val isExpandedLayout = widthSizeClass == WindowWidthSizeClass.Expanded
 
-    val destinations = remember {
+    val hoyLabel = stringResource(R.string.nav_habits)
+    val ciclosLabel = stringResource(R.string.nav_cycles)
+    val progresoLabel = stringResource(R.string.nav_progress)
+    val ajustesLabel = stringResource(R.string.nav_settings)
+    val destinations = remember(hoyLabel, ciclosLabel, progresoLabel, ajustesLabel) {
         listOf(
             TopLevelDestination(
                 route = RouteHoy,
-                label = "Hábitos",
+                label = hoyLabel,
                 selectedIcon = Icons.Rounded.Today,
                 unselectedIcon = Icons.Outlined.Today,
                 testTag = "nav_hoy",
             ),
             TopLevelDestination(
                 route = RouteCiclos,
-                label = "Ciclos",
+                label = ciclosLabel,
                 selectedIcon = Icons.Rounded.Loop,
                 unselectedIcon = Icons.Outlined.Loop,
                 testTag = "nav_ciclos",
             ),
             TopLevelDestination(
                 route = RouteProgreso,
-                label = "Progreso",
+                label = progresoLabel,
                 selectedIcon = Icons.Rounded.BarChart,
                 unselectedIcon = Icons.Outlined.BarChart,
                 testTag = "nav_progreso",
             ),
             TopLevelDestination(
                 route = RouteAjustes,
-                label = "Ajustes",
+                label = ajustesLabel,
                 selectedIcon = Icons.Rounded.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
                 testTag = "nav_ajustes",
@@ -465,6 +525,7 @@ private fun OneAtATimeApp(
         onConsumeIntentAction()
     }
 
+    CompositionLocalProvider(LocalTourRegistry provides tourRegistry) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
@@ -526,7 +587,15 @@ private fun OneAtATimeApp(
                                     )
                                 },
                                 label = { Text(dest.label, maxLines = 1, softWrap = false) },
-                                modifier = Modifier.testTag(dest.testTag),
+                                modifier = Modifier
+                                    .then(
+                                        when (dest.testTag) {
+                                            "nav_ciclos" -> Modifier.tourTarget("tour_nav_ciclos")
+                                            "nav_progreso" -> Modifier.tourTarget("tour_nav_progreso")
+                                            else -> Modifier
+                                        },
+                                    )
+                                    .testTag(dest.testTag),
                             )
                         }
                         Spacer(Modifier.weight(1f))
@@ -725,6 +794,19 @@ private fun OneAtATimeApp(
                                     viewModel.setAppLauncherIcon(icon)
                                     LauncherIconManager.applyIcon(context = context, selected = icon)
                                 },
+                                onSetAppLanguage = viewModel::setAppLanguage,
+                                onSetWidgetBgOpacity = viewModel::setWidgetBgOpacity,
+                                onSetWidgetShowOutlines = viewModel::setWidgetShowOutlines,
+                                onSetWidgetAccentOverride = viewModel::setWidgetAccentOverride,
+                                onStartGuidedTour = {
+                                    tourStepIndex = 0
+                                    showGuidedTour = true
+                                    navController.navigate(RouteHoy) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
                                 onToggleWidgetVisibility = viewModel::toggleWidgetVisibility,
                                 onRestoreArchivedCalendar = { cal ->
                                     viewModel.setCalendarArchived(cal, false)
@@ -784,6 +866,26 @@ private fun OneAtATimeApp(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
+
+        if (showGuidedTour) {
+            InteractiveTourOverlay(
+                currentStepIndex = tourStepIndex,
+                registry = tourRegistry,
+                onNext = {
+                    if (tourStepIndex < defaultGuidedTourSteps.lastIndex) {
+                        tourStepIndex++
+                    } else {
+                        showGuidedTour = false
+                        viewModel.setHasSeenGuidedTour(true)
+                    }
+                },
+                onSkip = {
+                    showGuidedTour = false
+                    viewModel.setHasSeenGuidedTour(true)
+                },
+            )
+        }
+    }
     }
 
     if (showCreateEditSheet) {
@@ -947,7 +1049,7 @@ private fun FloatingPillBottomNav(
     val style = LocalExpressiveStyle.current
     val containerColor = style.floatingBarContainerColor()
     val borderStroke = style.cardBorder() ?: if (style.effectiveBlurEnabled) {
-        BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
     } else {
         null
     }
@@ -1006,6 +1108,13 @@ private fun FloatingPillBottomNav(
                             .background(pillBg)
                             .clickable { onSelect(dest.route) }
                             .padding(vertical = 6.dp, horizontal = 4.dp)
+                            .then(
+                                when (dest.testTag) {
+                                    "nav_ciclos" -> Modifier.tourTarget("tour_nav_ciclos")
+                                    "nav_progreso" -> Modifier.tourTarget("tour_nav_progreso")
+                                    else -> Modifier
+                                },
+                            )
                             .testTag(dest.testTag),
                         contentAlignment = Alignment.Center,
                     ) {

@@ -8,6 +8,7 @@ import com.example.data.local.CycleReminderScheduleType
 import com.example.data.local.CycleTaskEntity
 import com.example.data.local.DayCompletionEntity
 import com.example.data.local.HabitMode
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppLauncherIcon
 import com.example.data.preferences.AppearancePreferences
 import com.example.data.preferences.BackgroundPattern
@@ -191,6 +192,7 @@ class MainViewModel(
     private val onCancelCycleAlarm: (Long) -> Unit = {},
     private val onClearAllCycleAlarms: (List<Long>) -> Unit = {},
     private val onWeeklySummaryToggle: (Boolean) -> Unit = {},
+    private val onWidgetPrefsChanged: suspend () -> Unit = {},
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(DateHelper.currentYearMonth())
@@ -1166,23 +1168,38 @@ class MainViewModel(
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { themePreferences.setThemeMode(mode) }
+        viewModelScope.launch {
+            themePreferences.setThemeMode(mode)
+            onWidgetPrefsChanged()
+        }
     }
 
     fun setColorStyle(style: ColorStyle) {
-        viewModelScope.launch { themePreferences.setColorStyle(style) }
+        viewModelScope.launch {
+            themePreferences.setColorStyle(style)
+            onWidgetPrefsChanged()
+        }
     }
 
     fun setCustomAccentIndex(index: Int) {
-        viewModelScope.launch { themePreferences.setCustomAccentIndex(index) }
+        viewModelScope.launch {
+            themePreferences.setCustomAccentIndex(index)
+            onWidgetPrefsChanged()
+        }
     }
 
     fun setPureBlack(enabled: Boolean) {
-        viewModelScope.launch { themePreferences.setPureBlack(enabled) }
+        viewModelScope.launch {
+            themePreferences.setPureBlack(enabled)
+            onWidgetPrefsChanged()
+        }
     }
 
     fun setPureWhiteGlass(enabled: Boolean) {
-        viewModelScope.launch { themePreferences.setPureWhiteGlass(enabled) }
+        viewModelScope.launch {
+            themePreferences.setPureWhiteGlass(enabled)
+            onWidgetPrefsChanged()
+        }
     }
 
     fun setOutlinesEnabled(enabled: Boolean) {
@@ -1246,6 +1263,38 @@ class MainViewModel(
         viewModelScope.launch { themePreferences.setHasSeenProgresoHint(seen) }
     }
 
+    fun setHasSeenGuidedTour(seen: Boolean) {
+        viewModelScope.launch { themePreferences.setHasSeenGuidedTour(seen) }
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch {
+            themePreferences.setAppLanguage(language)
+            onWidgetPrefsChanged()
+        }
+    }
+
+    fun setWidgetBgOpacity(opacity: Float) {
+        viewModelScope.launch {
+            themePreferences.setWidgetBgOpacity(opacity)
+            onWidgetPrefsChanged()
+        }
+    }
+
+    fun setWidgetShowOutlines(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setWidgetShowOutlines(enabled)
+            onWidgetPrefsChanged()
+        }
+    }
+
+    fun setWidgetAccentOverride(index: Int) {
+        viewModelScope.launch {
+            themePreferences.setWidgetAccentOverride(index)
+            onWidgetPrefsChanged()
+        }
+    }
+
     fun setAppLauncherIcon(icon: AppLauncherIcon) {
         viewModelScope.launch { themePreferences.setAppLauncherIcon(icon) }
     }
@@ -1258,6 +1307,7 @@ class MainViewModel(
         private val onCancelCycleAlarm: (Long) -> Unit = {},
         private val onClearAllCycleAlarms: (List<Long>) -> Unit = {},
         private val onWeeklySummaryToggle: (Boolean) -> Unit = {},
+        private val onWidgetPrefsChanged: suspend () -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1269,6 +1319,7 @@ class MainViewModel(
                 onCancelCycleAlarm = onCancelCycleAlarm,
                 onClearAllCycleAlarms = onClearAllCycleAlarms,
                 onWeeklySummaryToggle = onWeeklySummaryToggle,
+                onWidgetPrefsChanged = onWidgetPrefsChanged,
             ) as T
         }
     }

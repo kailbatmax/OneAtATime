@@ -82,6 +82,7 @@ import com.example.ui.components.HabitWeeklyStripCard
 import com.example.ui.components.IndividualActivityCalendarCard
 import com.example.ui.components.MonthSelectorHeader
 import com.example.ui.components.WeekSelectorHeader
+import com.example.ui.components.tourTarget
 import com.example.ui.theme.LocalExpressiveStyle
 import com.example.ui.theme.WeeklyGoldAccentDark
 import com.example.ui.theme.WeeklyGoldAccentLight
@@ -299,7 +300,11 @@ fun HoyScreen(
                 }
 
                 // 3-view selector: Mapa / Semana / Mes
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .tourTarget("tour_view_selector"),
+                ) {
                     SegmentedButton(
                         selected = uiState.hoyViewMode == HoyViewMode.HEATMAP,
                         onClick = {
@@ -401,6 +406,10 @@ fun HoyScreen(
                                     onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                                     onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
                                     onFeedbackMessage = onShowFeedback,
+                                    onTogglePastDay = { d -> onToggleDay(item.entity.id, d) },
+                                    onAdjustPastCounter = { d, delta -> onAdjustCounter(item.entity.id, d, delta) },
+                                    dailyNotes = uiState.dailyNotes,
+                                    isTourTarget = idx == 0,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -423,6 +432,10 @@ fun HoyScreen(
                             onMoveDownClick = if (idx < count - 1) ({ onMoveCalendarDown(item.entity.id) }) else null,
                             onUndoToday = { onUndoToday(item.entity.id, uiState.todayEpochDay) },
                             onFeedbackMessage = onShowFeedback,
+                            onTogglePastDay = { d -> onToggleDay(item.entity.id, d) },
+                            onAdjustPastCounter = { d, delta -> onAdjustCounter(item.entity.id, d, delta) },
+                            dailyNotes = uiState.dailyNotes,
+                            isTourTarget = idx == 0,
                         )
                     }
                 }

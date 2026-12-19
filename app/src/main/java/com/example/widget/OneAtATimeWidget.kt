@@ -73,12 +73,15 @@ class OneAtATimeWidget : GlanceAppWidget() {
         val initialRows = withContext(Dispatchers.IO) {
             repo.getWidgetRowsOnce(today, startsOnSunday)
         }
+        val palette = WidgetThemeResolver.resolve(context, prefs)
+        val localizedCtx = WidgetThemeResolver.localizedContext(context, prefs.appLanguage)
 
         provideContent {
             val rows by repo.observeWidgetRows(today, startsOnSunday).collectAsState(initial = initialRows)
             GlanceTheme {
                 WidgetRootContent(
-                    context = context,
+                    context = localizedCtx,
+                    palette = palette,
                     todayEpochDay = today,
                     rows = rows,
                 )
@@ -90,6 +93,7 @@ class OneAtATimeWidget : GlanceAppWidget() {
 @Composable
 private fun WidgetRootContent(
     context: Context,
+    palette: WidgetThemePalette,
     todayEpochDay: Long,
     rows: List<WidgetActivityRow>,
 ) {
@@ -97,13 +101,20 @@ private fun WidgetRootContent(
     val maxRows = if (size.height < 145.dp) 2 else 3
     val visibleRows = rows.take(maxRows)
 
-    Column(
+    Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .background(GlanceTheme.colors.surface)
             .cornerRadius(22.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(if (palette.showOutlines) palette.outline else palette.background)
+            .padding(if (palette.showOutlines) 1.dp else 0.dp),
     ) {
+        Column(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .background(palette.background)
+                .cornerRadius(if (palette.showOutlines) 21.dp else 22.dp)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
         val hasUndo = WidgetUndoStore.getHabitUndo(context) != null
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
@@ -113,7 +124,7 @@ private fun WidgetRootContent(
             Text(
                 text = context.getString(R.string.app_name),
                 style = TextStyle(
-                    color = GlanceTheme.colors.onSurface,
+                    color = palette.onSurface,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                 ),
@@ -125,14 +136,14 @@ private fun WidgetRootContent(
                     modifier = GlanceModifier
                         .size(28.dp)
                         .cornerRadius(14.dp)
-                        .background(GlanceTheme.colors.secondaryContainer)
+                        .background(palette.accentSoftBg)
                         .clickable(actionRunCallback<UndoHabitWidgetAction>()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         provider = ImageProvider(R.drawable.ic_widget_undo),
                         contentDescription = context.getString(R.string.widget_undo_cd),
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                        colorFilter = ColorFilter.tint(palette.accent),
                         modifier = GlanceModifier.size(16.dp),
                     )
                 }
@@ -141,7 +152,7 @@ private fun WidgetRootContent(
             Text(
                 text = context.getString(R.string.widget_title),
                 style = TextStyle(
-                    color = GlanceTheme.colors.primary,
+                    color = palette.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 ),
@@ -161,7 +172,7 @@ private fun WidgetRootContent(
                 Text(
                     text = context.getString(R.string.widget_empty),
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
+                        color = palette.onSurfaceVariant,
                         fontSize = 12.sp,
                     ),
                 )
@@ -177,11 +188,13 @@ private fun WidgetRootContent(
                     }
                     WidgetActivityRowItem(
                         context = context,
+                        palette = palette,
                         row = row,
                         todayEpochDay = todayEpochDay,
                     )
                 }
             }
+        }
         }
     }
 }
@@ -189,22 +202,22 @@ private fun WidgetRootContent(
 @Composable
 private fun WidgetActivityRowItem(
     context: Context,
+    palette: WidgetThemePalette,
     row: WidgetActivityRow,
     todayEpochDay: Long,
 ) {
     val swatch = HabitPalette.swatchFor(row.calendar.colorIndex)
     val accentProvider = ColorProvider(day = swatch.lightColor, night = swatch.darkColor)
-    val mutedDotProvider = ColorProvider(
-        day = Color(0xFFDDE3DF),
-        night = Color(0xFF2D3531),
-    )
-    val goldProvider = ColorProvider(day = WeeklyGoldAccentLight, night = WeeklyGoldAccentDark)
-    val whiteProvider = ColorProvider(day = Color.White, night = Color.White)
+    val checkFgProvider = if (palette.isDark) {
+        ColorProvider(day = Color(0xFF0F172A), night = Color(0xFF0F172A))
+    } else {
+        ColorProvider(day = Color.White, night = Color.White)
+    }
 
     Row(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .background(GlanceTheme.colors.surfaceVariant)
+            .background(palette.rowBackground)
             .cornerRadius(14.dp)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -234,7 +247,7 @@ private fun WidgetActivityRowItem(
                     text = row.calendar.name,
                     maxLines = 1,
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = palette.onSurface,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -249,7 +262,7 @@ private fun WidgetActivityRowItem(
             Text(
                 text = subText,
                 style = TextStyle(
-                    color = if (row.weeklyGoalMet) goldProvider else GlanceTheme.colors.onSurfaceVariant,
+                    color = if (row.weeklyGoalMet) palette.gold else palette.onSurfaceVariant,
                     fontSize = 11.sp,
                     fontWeight = if (row.weeklyGoalMet) FontWeight.Bold else FontWeight.Normal,
                 ),
@@ -276,11 +289,11 @@ private fun WidgetActivityRowItem(
                             when {
                                 done -> accentProvider
                                 dayCount > 0 -> ColorProvider(
-                                    day = swatch.lightColor.copy(alpha = 0.45f),
+                                    day = swatch.lightColor.copy(alpha = 0.50f),
                                     night = swatch.darkColor.copy(alpha = 0.45f),
                                 )
-                                isToday -> GlanceTheme.colors.outline
-                                else -> mutedDotProvider
+                                isToday -> palette.emptyOutline
+                                else -> palette.mutedDot
                             },
                         ),
                 ) {}
@@ -294,7 +307,7 @@ private fun WidgetActivityRowItem(
                 .size(34.dp)
                 .cornerRadius(17.dp)
                 .background(
-                    if (row.todayCompleted) accentProvider else GlanceTheme.colors.secondaryContainer,
+                    if (row.todayCompleted) accentProvider else palette.accentSoftBg,
                 )
                 .clickable(
                     actionRunCallback<ToggleTodayAction>(
@@ -309,7 +322,7 @@ private fun WidgetActivityRowItem(
                 ),
                 contentDescription = context.getString(R.string.widget_toggle_cd),
                 colorFilter = ColorFilter.tint(
-                    if (row.todayCompleted) whiteProvider else accentProvider,
+                    if (row.todayCompleted) checkFgProvider else accentProvider,
                 ),
                 modifier = GlanceModifier.size(18.dp),
             )

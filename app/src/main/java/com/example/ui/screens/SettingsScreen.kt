@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,12 +57,15 @@ import androidx.compose.material.icons.rounded.Grain
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Hexagon
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircleOutline
@@ -70,6 +75,7 @@ import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Tour
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Vibration
@@ -115,11 +121,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.R
 import com.example.data.local.ActivityCalendarEntity
 import com.example.data.local.CycleTaskEntity
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.AppLauncherIcon
 import com.example.data.preferences.BackgroundPattern
 import com.example.data.preferences.CardSkin
@@ -159,6 +169,11 @@ fun SettingsScreen(
     onSetCardSkin: (CardSkin) -> Unit,
     onSetSurfaceOpacity: (Float) -> Unit,
     onSetAppLauncherIcon: (AppLauncherIcon) -> Unit = {},
+    onSetAppLanguage: (AppLanguage) -> Unit = {},
+    onSetWidgetBgOpacity: (Float) -> Unit = {},
+    onSetWidgetShowOutlines: (Boolean) -> Unit = {},
+    onSetWidgetAccentOverride: (Int) -> Unit = {},
+    onStartGuidedTour: () -> Unit = {},
     onToggleWidgetVisibility: (ActivityCalendarEntity, Boolean) -> Unit,
     onRestoreArchivedCalendar: (ActivityCalendarEntity) -> Unit,
     onDeleteArchivedCalendar: (ActivityCalendarEntity) -> Unit,
@@ -195,6 +210,7 @@ fun SettingsScreen(
     var efectosExpanded by remember { mutableStateOf(false) }
     var notificacionesExpanded by remember { mutableStateOf(false) }
     var datosExpanded by remember { mutableStateOf(false) }
+    var acercaExpanded by remember { mutableStateOf(false) }
 
     val matchesTema by remember {
         derivedStateOf {
@@ -211,7 +227,7 @@ fun SettingsScreen(
                 "escala", "interfaz", "tamaño", "tamano", "densidad", "zoom",
                 "compacta", "grande", "saludo", "frases", "háptica", "haptica",
                 "vibración", "vibracion", "semana", "lunes", "domingo", "introducción",
-                "introduccion", "onboarding", "guía", "guia",
+                "introduccion", "onboarding", "guía", "guia", "idioma", "language", "tour",
             ).any { it.contains(normalizedQuery) }
         }
     }
@@ -232,7 +248,7 @@ fun SettingsScreen(
             normalizedQuery.isEmpty() || listOf(
                 "notificación", "notificacion", "notificaciones", "resumen", "semanal",
                 "aviso", "alarma", "demo", "probar", "prueba", "widget", "inicio",
-                "escritorio", "hábitos",
+                "escritorio", "hábitos", "opacidad", "contorno", "acento",
             ).any { it.contains(normalizedQuery) }
         }
     }
@@ -245,7 +261,15 @@ fun SettingsScreen(
             ).any { it.contains(normalizedQuery) }
         }
     }
-    val anyMatch = matchesTema || matchesEscala || matchesEfectos || matchesNotificaciones || matchesDatos
+    val matchesAcerca by remember {
+        derivedStateOf {
+            normalizedQuery.isEmpty() || listOf(
+                "acerca", "about", "versión", "version", "github", "actualización",
+                "actualizacion", "updates", "compilación", "build",
+            ).any { it.contains(normalizedQuery) }
+        }
+    }
+    val anyMatch = matchesTema || matchesEscala || matchesEfectos || matchesNotificaciones || matchesDatos || matchesAcerca
 
     val patternOptions = remember {
         listOf(
@@ -811,6 +835,75 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
+                    // Language selector
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_language_label),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            SegmentedButton(
+                                selected = uiState.appearance.appLanguage == AppLanguage.SYSTEM,
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetAppLanguage(AppLanguage.SYSTEM)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                                modifier = Modifier.testTag("language_system"),
+                            ) {
+                                Text(stringResource(R.string.theme_system), maxLines = 1, softWrap = false)
+                            }
+                            SegmentedButton(
+                                selected = uiState.appearance.appLanguage == AppLanguage.ES,
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetAppLanguage(AppLanguage.ES)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                                modifier = Modifier.testTag("language_es"),
+                            ) {
+                                Text(stringResource(R.string.language_es), maxLines = 1, softWrap = false)
+                            }
+                            SegmentedButton(
+                                selected = uiState.appearance.appLanguage == AppLanguage.EN,
+                                onClick = {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetAppLanguage(AppLanguage.EN)
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                                modifier = Modifier.testTag("language_en"),
+                            ) {
+                                Text(stringResource(R.string.language_en), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    ActionRowItem(
+                        icon = Icons.Rounded.Tour,
+                        title = stringResource(R.string.settings_start_tour),
+                        subtitle = stringResource(R.string.settings_start_tour_desc),
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            onStartGuidedTour()
+                        },
+                        testTag = "start_guided_tour_button",
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
                     ActionRowItem(
                         icon = Icons.Rounded.PlayCircleOutline,
                         title = "Mostrar introducción",
@@ -1261,6 +1354,138 @@ fun SettingsScreen(
                             }
                         }
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    // Widget customization controls
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_widget_opacity),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "${(uiState.appearance.widgetBgOpacity * 100).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        Slider(
+                            value = uiState.appearance.widgetBgOpacity,
+                            onValueChange = { onSetWidgetBgOpacity(it) },
+                            valueRange = 0.25f..1.0f,
+                            modifier = Modifier.testTag("widget_opacity_slider"),
+                        )
+
+                        ExpressiveSwitchRow(
+                            icon = Icons.Rounded.BorderStyle,
+                            title = stringResource(R.string.settings_widget_outlines),
+                            subtitle = "1dp",
+                            checked = uiState.appearance.widgetShowOutlines,
+                            onCheckedChange = {
+                                HapticEngine.click(context, style.hapticsEnabled, view)
+                                onSetWidgetShowOutlines(it)
+                            },
+                            testTag = "widget_outlines_switch",
+                        )
+
+                        Text(
+                            text = stringResource(R.string.settings_widget_accent),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (uiState.appearance.widgetAccentOverride < 0) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            border = if (uiState.appearance.widgetAccentOverride < 0) {
+                                BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                            } else {
+                                null
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    HapticEngine.click(context, style.hapticsEnabled, view)
+                                    onSetWidgetAccentOverride(-1)
+                                }
+                                .testTag("widget_accent_theme"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_widget_accent_theme),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                        }
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HabitPalette.swatches.forEachIndexed { idx, swatch ->
+                                val swatchColor = swatch.color(style.isDark)
+                                val selected = uiState.appearance.widgetAccentOverride == idx
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(swatchColor)
+                                        .then(
+                                            if (selected) {
+                                                Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .clickable {
+                                            HapticEngine.click(context, style.hapticsEnabled, view)
+                                            onSetWidgetAccentOverride(idx)
+                                        }
+                                        .testTag("widget_accent_$idx"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1361,6 +1586,66 @@ fun SettingsScreen(
                             Text("Borrar todo el historial")
                         }
                     }
+                }
+            }
+        }
+
+        // Accordion 6: Acerca de
+        if (matchesAcerca) {
+            item(key = "accordion_acerca") {
+                val versionLabel = stringResource(
+                    R.string.about_version_format,
+                    BuildConfig.VERSION_NAME,
+                    BuildConfig.VERSION_CODE,
+                )
+                SettingsAccordionSection(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.settings_section_about),
+                    subtitle = "v${BuildConfig.VERSION_NAME}",
+                    expanded = isSearching || acercaExpanded,
+                    onToggle = {
+                        HapticEngine.click(context, style.hapticsEnabled, view)
+                        acercaExpanded = !acercaExpanded
+                    },
+                    headerTestTag = "settings_accordion_acerca",
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = versionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.testTag("about_version_text"),
+                        )
+                        Text(
+                            text = stringResource(R.string.about_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    ActionRowItem(
+                        icon = Icons.Rounded.OpenInNew,
+                        title = stringResource(R.string.check_updates_github),
+                        subtitle = "github.com/kailbatmax/OneAtATime",
+                        onClick = {
+                            HapticEngine.click(context, style.hapticsEnabled, view)
+                            runCatching {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/kailbatmax/OneAtATime"),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }
+                        },
+                        testTag = "check_github_updates_button",
+                    )
                 }
             }
         }
@@ -1579,7 +1864,7 @@ private fun LauncherIconPreviewOption(
         shape = RoundedCornerShape(18.dp),
         color = containerBg,
         contentColor = contentFg,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(18.dp))
@@ -1663,7 +1948,7 @@ private fun UiScalePill(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = containerColor,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(18.dp))
@@ -1767,7 +2052,7 @@ private fun ExpressivePillChoice(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = containerColor,
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(24.dp))
